@@ -7,6 +7,9 @@ services:
       - "${HARBOR_PORT:-7970}:7970"
     environment:
       TZ: Asia/Shanghai
+      # 入口脚本把挂载目录交给该用户并以其运行；宿主机目录属主是其他用户时改成对应的 uid/gid
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
       SUBSONIC_USER: ${SUBSONIC_USER:-trackferry}
       # 请务必改成强密码；首次启动后账号会保存为哈希，之后可移除该环境变量并在调试台改密
       SUBSONIC_PASSWORD: ${SUBSONIC_PASSWORD:?请在 .env 或环境变量中设置 SUBSONIC_PASSWORD}
@@ -14,8 +17,8 @@ services:
       MAX_QUALITY: ${MAX_QUALITY:-320k}
       DEBUG_UI: ${DEBUG_UI:-1}
     volumes:
-      # 宿主机目录需对容器内 UID/GID 1000 可写，首次先执行：mkdir -p data && sudo chown -R 1000:1000 data
-      # 也可改用命名卷：lx-harbor-data:/data（并在文件末尾声明 volumes: lx-harbor-data:）
+      # 入口脚本会自动把挂载目录属主修正为 PUID:PGID（默认 1000:1000），一般无需手动 chown
+      # 如需以宿主机其他用户身份读写，设置 PUID/PGID；也可改用命名卷：lx-harbor-data:/data
       - ./data:/data
     restart: unless-stopped
     # 安全基线：非 root（镜像内 node 用户）、根文件系统只读、去掉所有 capabilities
@@ -24,6 +27,12 @@ services:
       - /tmp
     cap_drop:
       - ALL
+    # 仅供入口脚本修正挂载目录属主并降权到 PUID:PGID；主进程（node 用户）不保留任何 capability
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+      - DAC_OVERRIDE
     security_opt:
       - no-new-privileges:true
     init: true

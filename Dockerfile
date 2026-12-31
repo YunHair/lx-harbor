@@ -26,11 +26,14 @@ COPY package.json server.mjs cli.mjs ./
 COPY src ./src
 COPY tests/eval-cases ./tests/eval-cases
 
-# 数据目录统一挂载到 /data；/app 保持只读即可运行
-RUN mkdir -p /data/sources \
+RUN apk add --no-cache su-exec \
+ && mkdir -p /data/sources \
+ && chmod 0777 /data /data/sources \
  && chown -R node:node /data /app
 
-USER node
+# 入口脚本以 root 起步：先把挂载目录属主修正为 PUID:PGID（默认 1000:1000），再降权为 node 运行
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod 0755 /usr/local/bin/docker-entrypoint.sh
 
 EXPOSE 7970
 VOLUME ["/data"]
@@ -38,4 +41,5 @@ VOLUME ["/data"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||7970)+'/health').then(r=>r.ok?r.json():Promise.reject(new Error('http '+r.status))).then(j=>process.exit(j&&j.ok?0:1)).catch(()=>process.exit(1))"
 
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 CMD ["node", "server.mjs"]

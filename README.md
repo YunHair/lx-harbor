@@ -11,7 +11,7 @@
 - **批量灌入**：通过检测的脚本批量灌入内置 Subsonic 桥接（同时保留 lxserver / geelonn / songloft / musicsync 适配器）；同名按规则裁决，失败如实报告。
 - **Subsonic 桥接**：`/rest/*` 兼容 Subsonic / OpenSubsonic，针对 TrackFerry 做了稳定性适配（见下）；带 `/debug` 调试台。
 - **管理与自动化**：Web 工作台管理脚本启停、平台开关、巡检、追更；支持「一键全流程」（爬取 → 检测 → 灌入）及定时无人值守。
-- **容器友好**：非 root、只读根文件系统、`cap_drop: ALL`、`no-new-privileges`、内置 `HEALTHCHECK`，提供 amd64/arm64 多架构镜像。
+- **容器友好**：主进程非 root、只读根文件系统、`cap_drop: ALL`、`no-new-privileges`、内置 `HEALTHCHECK`；入口脚本会自动修正挂载目录属主（`PUID`/`PGID`，默认 1000:1000）并降权；提供 amd64/arm64 多架构镜像。
 
 ## 快速开始
 
@@ -21,7 +21,7 @@
 git clone https://github.com/YunHair/lx-harbor.git
 cd lx-harbor
 cp .env.example .env          # 编辑 .env，把 SUBSONIC_PASSWORD 改成强密码
-mkdir -p data && sudo chown -R 1000:1000 data   # 容器以非 root 的 node(uid 1000) 运行
+mkdir -p data                  # 无需手动 chown：容器入口会自动把 data 交给 PUID:PGID（默认 1000:1000）
 docker compose up -d
 docker compose logs -f
 ```
@@ -36,7 +36,9 @@ docker run -d --name lx-harbor \
   -e SUBSONIC_USER=trackferry \
   -e SUBSONIC_PASSWORD='换成强密码' \
   -v lx-harbor-data:/data \
-  --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
+  --read-only --tmpfs /tmp \
+  --cap-drop ALL --cap-add CHOWN --cap-add SETUID --cap-add SETGID --cap-add DAC_OVERRIDE \
+  --security-opt no-new-privileges:true \
   --restart unless-stopped \
   ghcr.io/yunhair/lx-harbor:latest
 ```
@@ -73,7 +75,8 @@ curl "http://127.0.0.1:7970/rest/ping.view?u=trackferry&p=你的密码&v=1.16.1&
 | --- | --- | --- |
 | `PORT` | `7970` | 对外唯一端口：Web 工作台、Subsonic 接口、调试台都在这个端口 |
 | `HOST` / `PUBLIC_HOST` | `0.0.0.0` | 监听地址 / 公开展示地址 |
-| `DATA_DIR` | 源码 `./data`；镜像 `/data` | 数据目录（配置、音源库、脚本、账号等，**不含音频文件**）；用 `-v` 挂载，目录需对容器内 UID 1000 可写 |
+| `DATA_DIR` | 源码 `./data`；镜像 `/data` | 数据目录（配置、音源库、脚本、账号等，**不含音频文件**）；用 `-v` 挂载，入口会自动修正属主后交给 `PUID`/`PGID` |
+| `PUID` / `PGID` | `1000` / `1000` | 容器进程以该 UID/GID 运行；入口会把 `DATA_DIR` 属主修正为它。宿主机目录属主是其他用户时（如 1026）改这两个值即可 |
 | `LX_SOURCE_DIR` | `<DATA_DIR>/sources` | 桥接音源脚本目录（默认跟随 `DATA_DIR`，一般不用单独设置） |
 | `LX_SOURCE_FILE` | 空 | 额外只读加载一个指定脚本 |
 | `SUBSONIC_USER` | `trackferry` | Subsonic 用户名（首次启动建账号后以账号文件为准） |
@@ -109,10 +112,10 @@ GitHub Token、仓库清单、采集与检测策略、代理/镜像、定时任�
 
 ## 常见问题
 
-- **启动报 `EACCES: permission denied, mkdir '/data/sources'`**：容器以非 root 的 `node` 用户（UID/GID 1000）运行，而挂载目录属主是 root。把宿主机挂载目录交给它：`sudo chown -R 1000:1000 <宿主机上挂载到 /data 的目录>`；如果是 Docker 命名卷：`docker run --rm -v lx-harbor-data:/data node:22-alpine chown -R 1000:1000 /data`（卷名按实际的改）。
+- **启动报 `EACCES: permission denied, mkdir '/data/sources'`**：挂载目录属主不是容器运行用户。1.0.3 起入口脚本会自动 `chown` 挂载目录到 `PUID:PGID`（默认 1000:1000）再降权运行，一般无需手动处理；如果仍失败，通常是自定义了 `--user`、目录只读，或 compose 的 `cap_drop: ALL` 没有加回 `cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE]`。手动修复：`sudo chown -R 1000:1000 <宿主机挂载到 /data 的目录>`，或 `-e PUID=<目录uid> -e PGID=<目录gid>`；命名卷：`docker run --rm -v lx-harbor-data:/data node:22-alpine chown -R 1000:1000 /data`。
 - **启动报 `Bind for 0.0.0.0:7970 failed: port is already allocated` 或 `EADDRINUSE`**：7970 已被别的容器/进程占用。用 `docker ps --filter publish=7970` 或 `ss -lntp | grep 7970` 找到并停掉，或改宿主机映射：compose 设 `HARBOR_PORT=7971`，`docker run` 改成 `-p 7971:7970`（容器内端口保持 7970）。
 - **会不会缓存或保存音乐？** 不会。播放时桥接取得上游直链后把音频流直接转发给客户端（边取边播），**磁盘不落任何音频文件**；只在内存中做直链（120 秒）、搜索、封面、歌词的短时缓存，重启即清空。`/data` 只存配置、音源脚本、账号与短 ID 等状态，不会随听歌变大；日志输出到 stdout，交给 Docker 日志轮转。
-- **想把数据放到别的目录**：`docker run -e DATA_DIR=/music -v /宿主机路径:/music ...` 即可，音源目录自动跟随为 `/music/sources`（镜像默认 `/data`）；同样需对容器内 UID 1000 可写。
+- **想把数据放到别的目录**：`docker run -e DATA_DIR=/music -v /宿主机路径:/music ...` 即可，音源目录自动跟随为 `/music/sources`（镜像默认 `/data`）；入口脚本同样会自动修正该目录属主。
 
 ## 重要提醒
 
@@ -127,8 +130,8 @@ GitHub Token、仓库清单、采集与检测策略、代理/镜像、定时任�
 
 ## 版本与镜像
 
-- 版本号采用三段式 `主.次.修订`，**逢十进一**：`1.0.2` → … → `1.0.9` → `1.1.0` → … → `1.9.9` → `2.0.0`。
-- 每次发布推送 GHCR 标签：`latest`、`1.0.2`、`1.0` 与 `sha-<短SHA>`（旧版本标签保留）：`ghcr.io/yunhair/lx-harbor`。
+- 版本号采用三段式 `主.次.修订`，**逢十进一**：`1.0.3` → … → `1.0.9` → `1.1.0` → … → `1.9.9` → `2.0.0`。
+- 每次发布推送 GHCR 标签：`latest`、`1.0.3`、`1.0` 与 `sha-<短SHA>`（旧版本标签保留）：`ghcr.io/yunhair/lx-harbor`。
 
 ## 测试
 
