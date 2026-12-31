@@ -299,7 +299,7 @@ npm test                              # = test/run-all.mjs && tests/tools/run-te
   - `test/harbor.test.mjs`：**HARBOR INTEGRATION TESTS PASSED**（内置账号自动播种、回环令牌免密、匿名 401、上传/同名哈希后缀/启停/平台开关/重启持久化/幂等删除、空仓库一键全流程、根页面）；
   - 原 `lx-hunter` 的 131 个测试：**120 通过 / 11 失败**。这 11 项全部在未修改的 `lx-hunter` 基线（本机 Windows + Node 22）上逐项复现，与合并改动无关：其中 10 项是上游测试期望值滞后 / 依赖 Electron 打包配置 / 依赖 Linux 路径（`decision-2026-11-10`、`silent-failure-2026-11-19`、`security-hardening-2026-11-12`、`crawl-releases`、`external-source`、`ledger-hash-2026-11-11`、`multi-import`、`proxy-policy`、`repo-health-badge`、`ui-suspected-semantics`），第 11 项 `sandbox-permission` 是 Windows 上 Node 权限模型的报错文案 / 退出码与测试期望不符（平台差异）。合并改动曾引入 5 项测试偏差（`index.html` 版本标记、`npm test` 未含猎手套件、平台清单未加 `subsonic` 等），已全部修正并通过。
 - **Docker 镜像**：GitHub Actions 在 `ubuntu-latest` 上先跑 `bridge.test.mjs` 与 `harbor.test.mjs`，再构建 `linux/amd64` + `linux/arm64` 镜像推送 GHCR，随后拉取已发布镜像，以**只读根文件系统、非 root、cap-drop ALL、no-new-privileges** 运行冒烟：`/health`（`name=lx-harbor`、`version=1.0.0`）、`/` 含「音源港湾」、`/api/health`（`app=lx-harbor`、`mode=unified`）、`/debug` 与 `/_lxharbor/v1/ping` 匿名 401、Basic 鉴权 200、控制接口上传测试脚本后 `/health` 出现 5 个平台、Subsonic `ping.view` 令牌鉴权 ok。
-- **拉取镜像**：`docker pull ghcr.io/yunhair/lx-harbor:latest`（版本标签 `1.0.0` / `1.0` / `v1.0.0`）。
+- **拉取镜像**：`docker pull ghcr.io/yunhair/lx-harbor:latest`（同时提供版本标签 `1.0.0` / `1.0` 与提交标签 `sha-<短SHA>`）。
 
 ---
 
