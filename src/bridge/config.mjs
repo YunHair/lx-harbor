@@ -13,7 +13,7 @@ export function loadConfig(env = process.env) {
     root: ROOT,
     host: env.HOST || '0.0.0.0',
     port: num(env.PORT, 7970),
-    // 内置 Subsonic 账号由 AccountStore 管理，在 Web 工作台「设置 → 内置 Subsonic 桥接」配置；
+    // 内置 Subsonic 账号由 AccountStore 管理，在 Web 工作台左侧「Subsonic设置」配置；
     // 这里的 user/password 仅作为运行时镜像（server.mjs 启动后会同步为账号存储的值）。
     user: 'trackferry',
     password: 'trackferry',

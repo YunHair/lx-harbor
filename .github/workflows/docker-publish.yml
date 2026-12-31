@@ -111,11 +111,11 @@ jobs:
           import json
           d = json.load(open('/tmp/harbor-health.json'))
           assert d.get('ok') is True and d.get('name') == 'lx-harbor', d
-          assert d.get('version') == '1.0.4', d
+          assert d.get('version') == '1.0.5', d
           print('health ok:', d['name'], d['version'])
           PY
 
-          # 账号不再走环境变量：注册首个管理员后通过「设置 → 内置 Subsonic 桥接」对应接口修改内置账号
+          # 账号不再走环境变量：注册首个管理员后通过左侧「Subsonic设置」对应接口修改内置账号
           python3 - <<'PY'
           import json, urllib.request, http.cookiejar
           base = "http://127.0.0.1:17970"
@@ -133,6 +133,15 @@ jobs:
           st, j = call("POST", "/api/bridge/account", {"user": "smoke", "newPassword": "smoke-pass-123"})
           assert j.get("ok") and j["data"]["account"]["user"] == "smoke", j
           print("bridge settings API ok: account switched to smoke")
+          # 1.0.5：设置项扩展（超时 / 日志级别 / 清空缓存）在只读根文件系统下也可用
+          st, j = call("POST", "/api/bridge/settings", {"searchTimeoutMs": 4000, "logLevel": "debug"})
+          assert j.get("ok") and j["data"]["settings"]["searchTimeoutMs"] == 4000 and j["data"]["settings"]["logLevel"] == "debug", j
+          assert "neteaseCookie" not in j["data"]["settings"], j
+          st, j = call("POST", "/api/bridge/settings", {"searchTimeoutMs": 3500, "logLevel": "info"})
+          assert j.get("ok") and j["data"]["settings"]["searchTimeoutMs"] == 3500 and j["data"]["settings"]["logLevel"] == "info", j
+          st, j = call("POST", "/api/bridge/cache/clear", {})
+          assert j.get("ok") and isinstance(j["data"].get("cleared"), dict), j
+          print("bridge settings API ok: timeouts/log-level/cache-clear")
           PY
 
           # Web 工作台与猎手内核（公开接口）

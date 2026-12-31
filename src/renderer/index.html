@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>音源港湾 · lx-harbor</title>
-<link rel="stylesheet" href="styles.css?v=21">
+<link rel="stylesheet" href="styles.css?v=22">
 <script src="auth-bg.js?v=4"></script>
 </head>
 <body>
@@ -16,7 +16,7 @@
         <div class="brand-text">
           <div class="brand-title">音源港湾</div>
           <div class="brand-sub">lx-harbor · Subsonic 桥接版</div>
-          <div class="brand-sub">PC 版 v1.0.4</div>
+          <div class="brand-sub">PC 版 v1.0.5</div>
         </div>
         <span class="job-chip" id="jobChip" hidden title="当前有任务在运行；此时再点采集/检测/灌入会被拒绝并记入日志"></span>
     </div>
@@ -26,7 +26,9 @@
       <button class="nav-item" data-view="installed"><span class="ni">☰</span>已灌入</button>
       <button class="nav-item" data-view="quarantine"><span class="ni">⛨</span>混淆隔离</button>
       <button class="nav-item" data-view="collections"><span class="ni">⇉</span>采集源</button>
-      <button class="nav-item" data-view="settings"><span class="ni">⚙</span>设置</button>
+      <button class="nav-item" data-view="settings"><span class="ni">⚙</span>音源采集设置</button>
+      <button class="nav-item" data-view="subsonic"><span class="ni">♪</span>Subsonic设置</button>
+      <button class="nav-item" data-view="subsonic-debug"><span class="ni">◉</span>Subsonic调试</button>
       <button class="nav-item" data-view="ai-review"><span class="ni">✦</span>AI 复检</button>
       <button class="nav-item" data-view="logs"><span class="ni">▤</span>日志</button>
     </nav>
@@ -34,7 +36,6 @@
       <div class="conn" id="connChip" title="推送服务端连接状态；未连接时音源库仍显示本地数据，不代表服务端现状"><span class="dot"></span><span id="connText">未连接</span></div>
       <button class="btn-link" id="themeBtn">切换主题</button>
       <button class="btn-link" id="btnLogoutTop" hidden>退出登录</button>
-      <a class="btn-link" id="harborDebugLink" href="/debug" target="_blank" rel="noopener noreferrer" title="Subsonic 桥接调试台：查看已装载脚本、试听、日志（已登录工作台可直接打开；未登录用内置 Subsonic 账号密码）">◎ Subsonic 桥接调试台</a>
       <a class="btn-link gh-link" id="ghLink" href="https://github.com/YunHair/lx-harbor" target="_blank" rel="noopener noreferrer" title="音源港湾源码（GitHub）">⌨ GitHub · lx-harbor</a>
     </div>
   </aside>
@@ -583,70 +584,16 @@
     <!-- ===== 设置 ===== -->
     <section class="view" id="view-settings">
       <header class="view-head">
-        <div><h1>设置</h1><p class="sub">内置 Subsonic 桥接、灌入与巡检规则、数据管理</p></div>
+        <div><h1>音源采集设置</h1><p class="sub">音源采集、服务平台账号、灌入与巡检规则、定时任务、AI 复检与数据管理</p></div>
         <div class="head-actions">
           <button class="btn primary" id="btnSaveCfg">保存</button>
           <button class="btn" id="btnTestConn">测试连接</button>
         </div>
       </header>
 
-      <!-- 内置 Subsonic 桥接（原 lx-subsonic-bridge，统一版专用；非统一版自动隐藏） -->
-      <div class="card" id="bridgeCard" hidden>
-        <h3 class="card-title">内置 Subsonic 桥接（TrackFerry 等客户端在线音源）<span class="data-block-sub" style="margin-left:8px">统一版</span></h3>
-        <p class="hint">这就是原 lx-subsonic-bridge 的全部能力，已并入本服务：音源灌入后直接经 <code>/rest</code> 对外提供 Subsonic / OpenSubsonic 接口，TrackFerry 等客户端填下面的服务器地址和账号即可。账号在这里设置（不再使用环境变量），改完立即生效，重启后保持。</p>
-        <div class="grid-form">
-          <label class="field"><span>服务器地址（客户端填这个）</span>
-            <span style="display:flex;gap:6px"><input class="input" id="bridgeServerUrl" readonly><button class="btn sm" id="btnBridgeCopyUrl" type="button">复制</button></span>
-          </label>
-          <label class="field"><span>Subsonic API 前缀</span>
-            <span style="display:flex;gap:6px"><input class="input" id="bridgeRestUrl" readonly><button class="btn sm" id="btnBridgeCopyRest" type="button">复制</button></span>
-          </label>
-          <label class="field"><span>用户名</span><input class="input" id="bridgeUser" placeholder="Subsonic 用户名" autocomplete="off"></label>
-          <label class="field"><span>新密码（留空则不修改，至少 6 位）</span>
-            <span class="pwd-wrap"><input class="input" id="bridgeNewPwd" type="password" placeholder="留空不修改" autocomplete="new-password"><button type="button" class="pwd-eye" id="bridgePwdEye" title="显示密码">👁</button></span>
-          </label>
-        </div>
-        <div class="row-form">
-          <button class="btn primary" id="btnBridgeSaveAccount">保存账号</button>
-          <span class="muted" id="bridgeAccountInfo"></span>
-        </div>
-        <p class="hint" id="bridgeDefaultWarn" hidden style="color:var(--warn)"><strong>仍在用默认密码 trackferry</strong>：建议改成强密码，保存后记得同步更新 TrackFerry 里已配置的音源账号密码。</p>
-
-        <div class="grid-form" style="margin-top:12px">
-          <label class="field"><span>最高音质（MAX_QUALITY）</span>
-            <select class="input" id="bridgeMaxQuality">
-              <option value="128k">128k</option>
-              <option value="320k">320k（默认）</option>
-              <option value="flac">flac 无损</option>
-              <option value="flac24bit">flac 24bit</option>
-            </select>
-          </label>
-          <label class="chk" style="align-self:end"><input type="checkbox" id="bridgeDebugEnabled"><span><strong>启用调试台 <code>/debug</code></strong>（关闭后该地址返回 404）</span></label>
-        </div>
-        <div class="row-form">
-          <button class="btn" id="btnBridgeSaveSettings">保存桥接设置</button>
-          <span class="muted" id="bridgeHealthInfo"></span>
-        </div>
-        <p class="hint">最高音质决定客户端请求无损（format=flac / raw）或超过 320k 时向音源脚本要到的上限；客户端明确请求 128k / 320k 时仍按其要求返回。改动立即生效。</p>
-
-        <h4 class="card-title" style="margin-top:14px">桥接页面与接口</h4>
-        <div class="row-form">
-          <button class="btn" id="btnBridgeHealth" type="button">刷新 /health 状态</button>
-          <button class="btn" id="btnBridgeEmbedDebug" type="button">内嵌显示调试台</button>
-          <button class="btn" id="btnBridgeOpenDebug" type="button">新窗口打开 /debug</button>
-          <a class="btn" id="linkBridgeHealth" href="/health" target="_blank" rel="noopener">查看 /health（JSON）</a>
-          <a class="btn" id="linkBridgeDebug" href="/debug" target="_blank" rel="noopener">打开 /debug</a>
-        </div>
-        <pre id="bridgeHealthBox" class="hint" style="margin:8px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;max-height:220px;overflow:auto;white-space:pre-wrap;font-family:ui-monospace,Consolas,monospace;font-size:12px">正在读取桥接状态…</pre>
-        <div id="bridgeDebugWrap" hidden style="margin-top:8px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#0b1215">
-          <iframe id="bridgeDebugFrame" title="lx-harbor 调试台" style="width:100%;height:78vh;border:0;display:block"></iframe>
-        </div>
-        <p class="hint" style="margin-top:6px">调试台（搜索测试、播放器、Subsonic API 控制台、运行日志、账号与安全）与 <code>/health</code> 健康检查就是原 lx-subsonic-bridge 的页面，已并入同一端口。登录过本工作台后，调试台可直接打开无需再输密码；也可以新窗口单独访问，或直接访问 <code>/rest</code> 给客户端使用。</p>
-      </div>
-
       <div class="card">
         <h3 class="card-title">服务平台账号</h3>
-        <p class="hint">可配置多个平台、多个账号（如自建 LX Server、Geelonn LX Server、Songloft 内 lxmusic 插件、MusicSync）。<b>同步 / 巡检 / 撤回 / 公共音源清理 / 已灌入列表只作用于「当前选中账号」；只有灌入可以多选</b>——在账号详情里勾「参与批量灌入」后，灌入会同时打进所有勾了的账号（同名音源会对比哪边可用平台更多，留多的那个）。灌入记录按平台分账号保存。点账号右侧「设为当前」即可切换。内置 Subsonic 桥接的对外账号与音质设置在上方卡片里修改。</p>
+        <p class="hint">可配置多个平台、多个账号（如自建 LX Server、Geelonn LX Server、Songloft 内 lxmusic 插件、MusicSync）。<b>同步 / 巡检 / 撤回 / 公共音源清理 / 已灌入列表只作用于「当前选中账号」；只有灌入可以多选</b>——在账号详情里勾「参与批量灌入」后，灌入会同时打进所有勾了的账号（同名音源会对比哪边可用平台更多，留多的那个）。灌入记录按平台分账号保存。点账号右侧「设为当前」即可切换。内置 Subsonic 桥接的对外账号、音质、平台与调试台请到左侧「Subsonic设置」页修改。</p>
         <div id="platformList" class="acct-list"></div>
         <button class="btn" id="btnAddAccount">+ 添加账号</button>
         <div class="card account-form" id="accountForm" hidden>
@@ -822,6 +769,237 @@
       </div>
     </section>
 
+    <!-- ===== Subsonic设置 ===== -->
+    <section class="view" id="view-subsonic">
+      <header class="view-head">
+        <div><h1>Subsonic设置</h1><p class="sub">TrackFerry 等客户端的在线音源：账号密码、最高音质、启用平台、超时/缓存、日志、网易云 Cookie 与 /health</p></div>
+      </header>
+
+      <!-- 内置 Subsonic 桥接（原 lx-subsonic-bridge，统一版专用；非统一版自动隐藏） -->
+      <div class="card" id="bridgeCard" hidden>
+        <h3 class="card-title">内置 Subsonic 桥接（TrackFerry 等客户端在线音源）<span class="data-block-sub" style="margin-left:8px">统一版</span></h3>
+        <p class="hint">这就是原 lx-subsonic-bridge 的全部能力，已并入本服务：音源灌入后直接经 <code>/rest</code> 对外提供 Subsonic / OpenSubsonic 接口，TrackFerry 等客户端填下面的服务器地址和账号即可。账号、音质、启用平台、超时/缓存、日志级别与网易云 Cookie 都在这里设置（不再需要改环境变量），改完立即生效并写入数据目录，重启后保持。</p>
+        <div class="grid-form">
+          <label class="field"><span>服务器地址（客户端填这个）</span>
+            <span style="display:flex;gap:6px"><input class="input" id="bridgeServerUrl" readonly><button class="btn sm" id="btnBridgeCopyUrl" type="button">复制</button></span>
+          </label>
+          <label class="field"><span>Subsonic API 前缀</span>
+            <span style="display:flex;gap:6px"><input class="input" id="bridgeRestUrl" readonly><button class="btn sm" id="btnBridgeCopyRest" type="button">复制</button></span>
+          </label>
+          <label class="field"><span>用户名</span><input class="input" id="bridgeUser" placeholder="Subsonic 用户名" autocomplete="off"></label>
+          <label class="field"><span>新密码（留空则不修改，至少 6 位）</span>
+            <span class="pwd-wrap"><input class="input" id="bridgeNewPwd" type="password" placeholder="留空不修改" autocomplete="new-password"><button type="button" class="pwd-eye" id="bridgePwdEye" title="显示密码">👁</button></span>
+          </label>
+        </div>
+        <div class="row-form">
+          <button class="btn primary" id="btnBridgeSaveAccount">保存账号</button>
+          <span class="muted" id="bridgeAccountInfo"></span>
+        </div>
+        <p class="hint" id="bridgeDefaultWarn" hidden style="color:var(--warn)"><strong>仍在用默认密码 trackferry</strong>：建议改成强密码，保存后记得同步更新 TrackFerry 里已配置的音源账号密码。</p>
+
+        <div class="grid-form" style="margin-top:12px">
+          <label class="field"><span>最高音质（MAX_QUALITY）</span>
+            <select class="input" id="bridgeMaxQuality">
+              <option value="128k">128k</option>
+              <option value="320k">320k（默认）</option>
+              <option value="flac">flac 无损</option>
+              <option value="flac24bit">flac 24bit</option>
+            </select>
+          </label>
+        </div>
+        <div class="field" style="margin-top:10px"><span>启用平台（ENABLED_SOURCES，至少选一个；标灰的表示当前没有已加载脚本支持，暂不生效）</span>
+          <div class="field-row" id="bridgePlatforms" style="gap:16px;margin-top:4px">
+            <label class="chk inline"><input type="checkbox" class="bridge-platform" value="kw"><span>酷我 kw<span class="muted bridge-plat-note" data-plat-note="kw"></span></span></label>
+            <label class="chk inline"><input type="checkbox" class="bridge-platform" value="kg"><span>酷狗 kg<span class="muted bridge-plat-note" data-plat-note="kg"></span></span></label>
+            <label class="chk inline"><input type="checkbox" class="bridge-platform" value="tx"><span>QQ 音乐 tx<span class="muted bridge-plat-note" data-plat-note="tx"></span></span></label>
+            <label class="chk inline"><input type="checkbox" class="bridge-platform" value="wy"><span>网易云 wy<span class="muted bridge-plat-note" data-plat-note="wy"></span></span></label>
+            <label class="chk inline"><input type="checkbox" class="bridge-platform" value="mg"><span>咪咕 mg<span class="muted bridge-plat-note" data-plat-note="mg"></span></span></label>
+          </div>
+          <span class="hint" id="bridgePlatformHint"></span>
+        </div>
+        <div class="row-form" style="margin-top:8px">
+          <button class="btn" id="btnBridgeSaveSettings">保存桥接设置</button>
+          <span class="muted" id="bridgeHealthInfo"></span>
+        </div>
+        <p class="hint">最高音质决定客户端请求无损（format=flac / raw）或超过 320k 时向音源脚本要到的上限；客户端明确请求 128k / 320k 时仍按其要求返回。启用平台决定搜索与取链只走哪些平台（取消勾选某个平台后，它的歌不会再被搜到或播放）；某项平台暂时没脚本支持时勾了也不会生效，导入支持它的脚本后自动启用。改动立即生效。</p>
+
+        <h4 class="card-title" style="margin-top:14px">健康检查与缓存</h4>
+        <div class="row-form">
+          <button class="btn" id="btnBridgeHealth" type="button">刷新 /health 状态</button>
+          <button class="btn" id="btnBridgeClearCache" type="button" title="清空内存里的直链 / 搜索 / 封面缓存（不删任何脚本与账号）；刚换完音质想立刻重新取链时用">清空桥接缓存</button>
+          <a class="btn" id="linkBridgeHealth" href="/health" target="_blank" rel="noopener">查看 /health（JSON）</a>
+        </div>
+        <pre id="bridgeHealthBox" class="hint" style="margin:8px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;max-height:220px;overflow:auto;white-space:pre-wrap;font-family:ui-monospace,Consolas,monospace;font-size:12px">正在读取桥接状态…</pre>
+        <p class="hint" style="margin-top:6px">搜索测试、播放器、Subsonic API 控制台与运行日志已整合进左侧栏「Subsonic调试」，无需再单独打开 <code>/debug</code> 页面；<code>/debug</code> 现在只会跳转到「Subsonic调试」。</p>
+
+        <details class="data-more" id="bridgeAdvanced" style="margin-top:10px">
+          <summary>高级设置（超时、缓存、日志级别、网易云 Cookie）</summary>
+          <div class="grid-form" style="margin-top:8px">
+            <label class="field"><span>搜索总预算 (ms，SEARCH_TIMEOUT_MS)</span><input class="input" id="bridgeSearchTimeout" type="number" min="800" max="15000" step="100"></label>
+            <label class="field"><span>单平台搜索超时 (ms，REQUEST_TIMEOUT_MS)</span><input class="input" id="bridgeRequestTimeout" type="number" min="1000" max="30000" step="100"></label>
+            <label class="field"><span>取链超时 (ms，RESOLVE_TIMEOUT_MS)</span><input class="input" id="bridgeResolveTimeout" type="number" min="500" max="15000" step="100"></label>
+            <label class="field"><span>脚本初始化超时 (ms，LX_INIT_TIMEOUT_MS)</span><input class="input" id="bridgeInitTimeout" type="number" min="1000" max="60000" step="500"></label>
+            <label class="field"><span>直链缓存 (秒，URL_CACHE_TTL_MS)</span><input class="input" id="bridgeUrlCacheTtl" type="number" min="5" max="3600" step="5"></label>
+            <label class="field"><span>搜索缓存 (秒，SEARCH_CACHE_TTL_MS)</span><input class="input" id="bridgeSearchCacheTtl" type="number" min="10" max="3600" step="10"></label>
+            <label class="field"><span>日志级别（LOG_LEVEL）</span>
+              <select class="input" id="bridgeLogLevel">
+                <option value="debug">debug（排查问题用，日志最详细）</option>
+                <option value="info">info（默认）</option>
+                <option value="warn">warn（只看警告与错误）</option>
+                <option value="error">error（只看错误）</option>
+              </select>
+            </label>
+            <label class="field"><span>网易云 Cookie（NETEASE_COOKIE，可选，留空不修改）</span>
+              <span class="pwd-wrap"><input class="input" id="bridgeNeteaseCookie" type="password" placeholder="未设置（可选）" autocomplete="off"><button type="button" class="pwd-eye" id="bridgeNeteaseEye" title="显示 Cookie">👁</button></span>
+            </label>
+          </div>
+          <label class="chk"><input type="checkbox" id="bridgeClearNetease"><span>清除已保存的网易云 Cookie</span></label>
+          <div class="row-form">
+            <button class="btn" id="btnBridgeSaveAdvanced" type="button">保存高级设置</button>
+            <span class="muted" id="bridgeAdvancedInfo"></span>
+          </div>
+          <p class="hint">搜索总预算建议保持默认 3500ms（TrackFerry 等待上限约 4.2 秒，调大能搜得更全但可能超时无结果）；取链超时＝单个脚本取一次播放链接的等待上限；直链/搜索缓存只存在内存里，重启即清空，不会写入磁盘。日志级别改完立即生效，调到 debug 会多记接口访问明细（排查完记得调回 info）。全部设置保存在 <code>sources/.lxbridge-settings.json</code>，优先于环境变量，重启后保持。</p>
+        </details>
+      </div>
+    </section>
+
+    <!-- ===== Subsonic调试 ===== -->
+    <section class="view" id="view-subsonic-debug">
+      <header class="view-head">
+        <div><h1>Subsonic调试</h1><p class="sub">在线测试 Subsonic 搜索、取链、播放与 API 控制台，查看实时日志与音源脚本状态</p></div>
+        <div class="head-actions">
+          <button class="btn" id="sdRefreshBtn" type="button">刷新状态</button>
+          <button class="btn" id="sdClearCacheBtn" type="button" title="清空内存里的直链 / 搜索 / 封面缓存（不删任何脚本与账号）">清空缓存</button>
+        </div>
+      </header>
+
+      <div class="card">
+        <div class="sd-card-head">
+          <h3 class="card-title">服务状态</h3>
+          <div class="sd-badges"><span class="badge gray" id="sdConn">连接中…</span><span class="badge accent" id="sdVersion">—</span></div>
+        </div>
+        <div class="sd-stats" id="sdStats"></div>
+        <p class="hint" id="sdSessionMeta"></p>
+        <div class="sd-alerts" id="sdAlerts" style="margin-top:10px"></div>
+      </div>
+
+      <div class="sd-grid">
+        <div class="sd-stack">
+          <div class="card">
+            <div class="sd-card-head"><h3 class="card-title">搜索测试</h3><span class="muted" id="sdSearchMeta">输入关键词开始测试</span></div>
+            <form id="sdSearchForm" class="sd-search-row">
+              <input class="input grow" id="sdSearchInput" type="search" placeholder="歌名、歌手、专辑" autocomplete="off" maxlength="100">
+              <button class="btn primary" type="submit" id="sdSearchBtn">搜索</button>
+            </form>
+            <div class="seg sd-result-tabs" role="tablist" id="sdResultTabs">
+              <button type="button" class="seg-btn active" data-tab="songs">歌曲 <span id="sdCntSongs">0</span></button>
+              <button type="button" class="seg-btn" data-tab="albums">专辑 <span id="sdCntAlbums">0</span></button>
+              <button type="button" class="seg-btn" data-tab="artists">歌手 <span id="sdCntArtists">0</span></button>
+            </div>
+            <div id="sdResults" class="sd-results"><p class="muted">搜索结果会显示在这里。</p></div>
+            <div id="sdMoreRow" class="sd-more-row"></div>
+          </div>
+
+          <div class="card">
+            <h3 class="card-title">音源脚本管理</h3>
+            <div class="sd-script-list" id="sdScriptList"></div>
+            <details class="data-more" style="margin-top:12px">
+              <summary>添加音源脚本（上传 JS / 粘贴内容 / 链接）</summary>
+              <div class="seg" id="sdSourceTabs" style="margin-top:10px">
+                <button type="button" class="seg-btn active" data-source-tab="file">上传 JS 文件</button>
+                <button type="button" class="seg-btn" data-source-tab="paste">粘贴 JS 内容</button>
+                <button type="button" class="seg-btn" data-source-tab="url">链接添加</button>
+              </div>
+              <div id="sdPanelFile" class="sd-source-panel">
+                <input class="input" type="file" id="sdSourceFile" accept=".js,text/javascript,application/javascript" style="max-width:360px">
+                <span class="muted" id="sdSourceFileInfo">选择 .js 文件（最大 2MB）</span>
+              </div>
+              <div id="sdPanelPaste" class="sd-source-panel" hidden>
+                <input class="input" type="text" id="sdSourcePasteName" placeholder="文件名，例如 my-source.js" value="my-source.js" style="max-width:280px">
+                <textarea class="input" id="sdSourcePasteContent" rows="4" placeholder="粘贴落雪音源脚本内容（以 /** @name ... */ 开头）"></textarea>
+              </div>
+              <div id="sdPanelUrl" class="sd-source-panel" hidden>
+                <input class="input" type="url" id="sdSourceUrl" placeholder="https://example.com/source.js">
+                <input class="input" type="text" id="sdSourceUrlName" placeholder="保存文件名（可选，留空自动取）" style="max-width:260px">
+              </div>
+              <div class="row-form" style="margin-top:10px">
+                <label class="chk"><input type="checkbox" id="sdSourceOverwrite"><span>同名覆盖</span></label>
+                <button type="button" class="btn primary" id="sdAddSourceBtn">添加音源</button>
+              </div>
+            </details>
+          </div>
+
+          <div class="card">
+            <h3 class="card-title">Subsonic API 控制台</h3>
+            <div class="sd-console-row">
+              <select class="input" id="sdApiMethod" style="max-width:200px"></select>
+              <button type="button" class="btn" id="sdApiUseCurrent">填入当前歌曲 ID</button>
+              <button type="button" class="btn primary" id="sdApiSend">发送</button>
+            </div>
+            <textarea class="input sd-mono" id="sdApiParams" rows="4" spellcheck="false" style="margin-top:8px">{}</textarea>
+            <pre id="sdApiResult" class="sd-result">等待发送…</pre>
+          </div>
+        </div>
+
+        <div class="sd-stack">
+          <div class="card">
+            <h3 class="card-title">播放器</h3>
+            <div id="sdNowPlaying" class="sd-now-playing">未播放</div>
+            <audio id="sdAudio" controls preload="none" style="width:100%;margin-top:8px"></audio>
+            <div class="sd-verify" id="sdVerifyBox">
+              <b id="sdVerifyStatus">尚未校验</b>
+              <div id="sdVerifyDetail"></div>
+            </div>
+            <div class="sd-console-row" style="margin-top:10px">
+              <select class="input" id="sdQuality" title="播放音质" style="max-width:150px">
+                <option value="320k">320k MP3</option>
+                <option value="128k">128k MP3</option>
+                <option value="raw">原始 / 最高</option>
+              </select>
+              <button type="button" class="btn" id="sdStopBtn">停止</button>
+            </div>
+            <div class="sd-tech-line" id="sdTechLine"></div>
+            <div class="muted" id="sdStreamInfo">选择一首歌开始播放</div>
+            <div class="sd-console-row" style="margin-top:10px">
+              <button type="button" class="btn" id="sdDownloadCurrent">下载当前曲目</button>
+              <select class="input" id="sdDownloadFormat" title="下载格式" style="max-width:190px">
+                <option value="flac">无损优先（FLAC/原文件）</option>
+                <option value="mp3">MP3 320k</option>
+                <option value="mp3-128">MP3 128k</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="sd-card-head">
+              <h3 class="card-title">运行日志</h3>
+              <label class="chk"><input type="checkbox" id="sdLogsAuto" checked><span>自动刷新</span></label>
+            </div>
+            <div class="sd-log-tools">
+              <select class="input" id="sdLogsLevel" title="日志级别" style="max-width:160px">
+                <option value="">全部级别</option>
+                <option value="info">info 及以上</option>
+                <option value="warn">warn 及以上</option>
+                <option value="error">error</option>
+              </select>
+              <input class="input grow" id="sdLogsQ" type="search" placeholder="搜索日志，如 取链成功 / 播放 / 换源" autocomplete="off">
+              <button type="button" class="btn btn-sm" id="sdLogsClear" title="仅清空当前页面显示">清屏</button>
+            </div>
+            <div id="sdLogsFailures" class="sd-log-failures"></div>
+            <div id="sdLogs" class="sd-logs">加载中…</div>
+          </div>
+        </div>
+      </div>
+
+      <dialog id="sdDialog" class="sd-dialog">
+        <div class="sd-dialog-head">
+          <h3 id="sdDialogTitle">详情</h3>
+          <button type="button" class="btn btn-sm" id="sdDialogClose">关闭</button>
+        </div>
+        <div id="sdDialogBody" class="sd-dialog-body"></div>
+      </dialog>
+    </section>
+
     <!-- ===== 日志 ===== -->
     <section class="view" id="view-logs">
       <header class="view-head">
@@ -872,7 +1050,7 @@
     </div>
     <!-- 首次使用：注册管理员 -->
     <div id="authRegBox" hidden>
-      <p class="hint">首次使用：先创建管理员账号（之后可在设置页添加更多账号）。</p>
+      <p class="hint">首次使用：先创建管理员账号（之后可在,添加更多账号）。</p>
       <label class="field"><span>管理员账号</span><input class="input" id="regName" autocomplete="username"></label>
       <label class="field"><span>密码（至少 6 位）</span><input class="input" id="regPwd" type="password" autocomplete="new-password"></label>
       <button class="btn primary" id="btnAuthReg" style="width:100%">创建并进入</button>
@@ -944,7 +1122,8 @@
 <div class="toast" id="toast" hidden></div>
 <script src="sorters.js?v=30"></script>
 <script src="sourceLabel.js?v=1"></script>
-<script src="web-bridge.js?v=62"></script>
-<script src="app.js?v=105"></script>
+<script src="web-bridge.js?v=64"></script>
+<script src="app.js?v=108"></script>
+<script src="subsonic-debug.js?v=1"></script>
 </body>
 </html>

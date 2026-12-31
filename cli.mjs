@@ -46,7 +46,7 @@ switch (cmd) {
   case 'reset-code': {
     store.createResetCode()
     printReset(store.readResetCode())
-    console.log('\n在调试台 http://<本机IP>:<PORT>/debug 的「账号与安全」里输入上面的重置码和新密码即可完成重置。')
+    console.log('\n可直接在服务器上运行： node cli.mjs set-password 新密码 完成重置（或用上面的重置码调用 /debug/api/account/reset）。')
     break
   }
   case 'show-reset':

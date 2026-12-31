@@ -33,17 +33,27 @@ Modifications by lx-harbor contributors (2026):
 - Added container packaging, integration tests and CI/CD for GHCR publishing.
 - Fixed src/core/net.js readText(); the upstream timeout AbortController was
   never wired to the response body, so a stalled mirror could hang imports.
-- Added a "Built-in Subsonic bridge" card in the Web workbench settings page
-  (src/bridge/admin.mjs + /api/bridge/* routes): configure the Subsonic
-  username/password, max quality and debug-UI toggle there (persisted in the
-  data directory) instead of environment variables, and access the /debug and
-  /health bridge pages (embed or open) directly from settings. Signed-in
-  workbench sessions may open /debug without re-entering HTTP Basic credentials.
+- Added a "Built-in Subsonic bridge" settings page (src/bridge/admin.mjs +
+  /api/bridge/* routes, sidebar peer page «Subsonic设置»): configure the
+  Subsonic username/password, max quality and bridge options there (persisted
+  in the data directory) instead of environment variables.
+- Removed the standalone /debug HTML page (src/bridge/debug-ui.html); /debug now
+  302-redirects to /?view=subsonic-debug and the former debug page features
+  (status, source script management, search test, player, Subsonic API console,
+  logs, cache clear) are implemented as the native themed sidebar view
+  «Subsonic调试» (src/renderer/subsonic-debug.js) matching the workbench UI.
+  /debug/api/* remains available to signed-in workbench sessions or HTTP Basic
+  authentication.
 - Restored the upstream bridge's per-endpoint access logging and graceful
   shutdown window in the unified entrypoint, and added TrackFerry compatibility
   deep tests (test/trackferry.test.mjs) covering auth modes, short-ID restart
   persistence, preview/retry, quality downgrade, cross-platform fallback,
   Range/HEAD, concurrency, client aborts and timeouts.
+- Expanded the built-in bridge settings card to cover the remaining upstream
+  bridge environment options (enabled platforms, search/request/resolve/init
+  timeouts, URL/search cache TTLs, log level, optional NetEase cookie) plus a
+  "clear bridge cache" action, all applied live and persisted in the data
+  directory; added runtime log-level switching to the bridge logger.
 
 The combined work is distributed under GPL-3.0-or-later because it incorporates
 GPL-3.0-or-later code from lx-hunter. The MIT-licensed portion retains its

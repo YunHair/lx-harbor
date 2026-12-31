@@ -362,12 +362,12 @@ document.addEventListener('click', async ev => {
         // 直接把设置页打开并滚到那块，省得用户找。
         if (d.needSetting === 'allowIrreversible') {
           const go = window.confirm('这条属于高风险操作。记下采纳本身不会改动音源，但要让这类建议可被采纳，需先在设置里打开「允许不可逆操作」。\n\n现在就去打开吗？')
-          if (go) { if (typeof window.__openAiSettings === 'function') window.__openAiSettings(); else toast('请到「设置 → AI 复检」打开「允许不可逆操作」', 'warn') }
+          if (go) { if (typeof window.__openAiSettings === 'function') window.__openAiSettings(); else toast('请到「音源采集设置 → AI 复检」打开「允许不可逆操作」', 'warn') }
           return
         }
         if (d.needSetting === 'enabled') {
           const go = window.confirm('AI 复检总开关是关着的，关着的时候不能执行任何 AI 动作。\n\n现在去设置里打开吗？')
-          if (go) { if (typeof window.__openAiSettings === 'function') window.__openAiSettings(); else toast('请到「设置 → AI 复检」打开总开关', 'warn') }
+          if (go) { if (typeof window.__openAiSettings === 'function') window.__openAiSettings(); else toast('请到「音源采集设置 → AI 复检」打开总开关', 'warn') }
           return
         }
         toast('没处理成：' + (d.reason || '等你自己处理'), 'warn'); return
@@ -560,6 +560,8 @@ document.querySelectorAll('.nav-item').forEach(btn => {
     document.querySelectorAll('.view').forEach(v => v.classList.remove('active'))
     $('view-' + btn.dataset.view).classList.add('active')
     if (btn.dataset.view === 'installed') refreshInstalled()
+    if (btn.dataset.view === 'subsonic') { loadBridgeCard(); refreshBridgeHealth() }
+    if (btn.dataset.view === 'subsonic-debug' && typeof window.__sdEnter === 'function') window.__sdEnter()
     if (btn.dataset.view === 'quarantine') renderQuarantine()
     if (btn.dataset.view === 'ai-review' && typeof window.__aiReviewLoad === 'function') window.__aiReviewLoad()
     if (btn.dataset.view === 'ai-review' && typeof window.__serverFleetProfileLoad === 'function') window.__serverFleetProfileLoad()
@@ -732,7 +734,7 @@ $('btnSaveCfg2').addEventListener('click', saveAllCfg)
 
 $('btnTestConn').addEventListener('click', () => testConn(true))
 
-// ---------------- 内置 Subsonic 桥接（统一版设置页卡片，1.0.4） ----------------
+// ---------------- 内置 Subsonic 桥接（左侧「Subsonic设置」页，1.0.4 起；1.0.5 扩展启用平台/超时/缓存/日志级别/网易云 Cookie/清空缓存） ----------------
 // 原 lx-subsonic-bridge 已并入本服务：账号/密码/最高音质/调试台开关都在这里设置，
 // /debug 与 /health 两个桥接页面也直接内嵌/跳转。数据来自 /api/bridge/info，
 // 非统一版（桌面版或单独运行猎手内核）该接口返回 embedded:false，本卡片保持隐藏。
@@ -755,6 +757,9 @@ async function refreshBridgeHealth() {
     box.textContent = '无法读取 /health：' + String((e && e.message) || e)
   }
 }
+const BRIDGE_QUALITIES = ['128k', '320k', 'flac', 'flac24bit']
+const BRIDGE_LOG_LEVELS = ['debug', 'info', 'warn', 'error']
+const BRIDGE_PLATFORM_LABELS = { kw: '酷我', kg: '酷狗', tx: 'QQ 音乐', wy: '网易云', mg: '咪咕' }
 async function loadBridgeCard() {
   const card = $('bridgeCard')
   if (!card) return
@@ -772,23 +777,58 @@ async function loadBridgeCard() {
   $('bridgeRestUrl').value = origin + (ep.rest || '/rest')
   $('bridgeUser').value = d.account && d.account.user ? d.account.user : ''
   $('bridgeNewPwd').value = ''
-  const q = d.settings && ['128k', '320k', 'flac', 'flac24bit'].includes(d.settings.maxQuality) ? d.settings.maxQuality : '320k'
-  $('bridgeMaxQuality').value = q
-  const debugOn = !!(d.settings && d.settings.debugUi !== false)
-  $('bridgeDebugEnabled').checked = debugOn
-  if (!debugOn) {
-    const wrap = $('bridgeDebugWrap')
-    if (wrap) wrap.hidden = true
-    const b = $('btnBridgeEmbedDebug')
-    if (b) b.textContent = '内嵌显示调试台'
+  const s = d.settings || {}
+  const h = d.health || {}
+  const caps = h.capabilities || d.capabilities || {}
+  $('bridgeMaxQuality').value = BRIDGE_QUALITIES.includes(s.maxQuality) ? s.maxQuality : '320k'
+
+  // 启用平台：配置为空数组＝默认全部启用；没有已加载脚本支持的平台置灰（不默认勾选，也勾不了）
+  const configured = Array.isArray(s.enabledSources) ? s.enabledSources.map((x) => String(x || '').toLowerCase()) : []
+  const supported = []
+  card.querySelectorAll('#bridgePlatforms .bridge-platform').forEach((el) => {
+    const id = el.value
+    const cap = caps[id]
+    const sup = !!(cap && Array.isArray(cap.qualitys) && cap.qualitys.length)
+    if (sup) supported.push(id)
+    el.disabled = !sup
+    el.checked = configured.length ? configured.includes(id) : sup
+    el.title = sup
+      ? `已加载脚本支持：${((cap && cap.scripts) || []).join('、') || '有'}`
+      : '当前没有已加载的脚本支持这个平台（导入支持它的脚本后自动生效）'
+    const note = card.querySelector(`[data-plat-note="${id}"]`)
+    if (note) note.textContent = sup ? '' : '（无脚本）'
+  })
+  const platHint = $('bridgePlatformHint')
+  if (platHint) {
+    platHint.textContent = supported.length
+      ? `当前脚本支持的平台：${supported.map((id) => BRIDGE_PLATFORM_LABELS[id] || id).join(' / ')}`
+      : '当前还没有已加载的脚本支持任何平台：请先在「已灌入」页灌入音源脚本，再回来勾选启用平台。'
   }
+
+  // 高级设置（超时 / 缓存 / 日志级别 / 网易云 Cookie）
+  const numOr = (v, fb) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : fb)
+  $('bridgeSearchTimeout').value = numOr(s.searchTimeoutMs, 3500)
+  $('bridgeRequestTimeout').value = numOr(s.requestTimeoutMs, 8000)
+  $('bridgeResolveTimeout').value = numOr(s.resolveTimeoutMs, 3000)
+  $('bridgeInitTimeout').value = numOr(s.initTimeoutMs, 10000)
+  $('bridgeUrlCacheTtl').value = Math.max(1, Math.round(numOr(s.urlCacheTtlMs, 120000) / 1000))
+  $('bridgeSearchCacheTtl').value = Math.max(1, Math.round(numOr(s.searchCacheTtlMs, 300000) / 1000))
+  $('bridgeLogLevel').value = BRIDGE_LOG_LEVELS.includes(s.logLevel) ? s.logLevel : 'info'
+  const cookieEl = $('bridgeNeteaseCookie')
+  if (cookieEl) {
+    cookieEl.value = ''
+    cookieEl.placeholder = s.neteaseCookieSet ? '已设置（留空不修改）' : '未设置（可选）'
+  }
+  const clearCookie = $('bridgeClearNetease')
+  if (clearCookie) clearCookie.checked = false
+
   const acct = d.account || {}
   $('bridgeDefaultWarn').hidden = !acct.defaultPassword
   $('bridgeAccountInfo').textContent =
     `当前账号：${acct.user || '—'}（来源：${bridgeAccountSourceLabel(acct.source)}${acct.defaultPassword ? '，仍为默认密码' : ''}${acct.updated ? ' · 更新于 ' + new Date(acct.updated).toLocaleString() : ''}）`
-  const h = d.health || {}
+  const enabledNow = h.enabledSources || []
   $('bridgeHealthInfo').textContent = h.ok
-    ? `运行中 ${bridgeFmtUptime(h.uptime_s)} · 已加载 ${h.scripts == null ? 0 : h.scripts} 个脚本 · 可用平台：${(h.enabledSources || []).join(' / ') || '无'}`
+    ? `运行中 ${bridgeFmtUptime(h.uptime_s)} · 已加载 ${h.scripts == null ? 0 : h.scripts} 个脚本 · 实际启用平台：${enabledNow.join(' / ') || '无'}`
     : '桥接状态未知'
   refreshBridgeHealth()
 }
@@ -826,36 +866,55 @@ async function loadBridgeCard() {
   })
   $('btnBridgeSaveSettings').addEventListener('click', async () => {
     if (!api || typeof api.bridgeSetSettings !== 'function') return toast('当前版本不支持在此修改', 'err')
+    const card = $('bridgeCard')
+    const enabledSources = Array.from(card.querySelectorAll('#bridgePlatforms .bridge-platform'))
+      .filter((el) => el.checked)
+      .map((el) => el.value)
+    if (!enabledSources.length) return toast('至少勾选一个启用平台', 'warn')
     const r = await api.bridgeSetSettings({
       maxQuality: $('bridgeMaxQuality').value,
-      debugUi: $('bridgeDebugEnabled').checked
+      enabledSources
     })
     if (!r || !r.ok) return toast('保存失败：' + ((r && r.error) || '未知错误'), 'err')
     await loadBridgeCard()
-    toast('桥接设置已保存并立即生效（最高音质 ' + $('bridgeMaxQuality').value + '，调试台' + ($('bridgeDebugEnabled').checked ? '开启' : '关闭') + '）', 'ok')
+    const eff = (r.data && r.data.health && r.data.health.enabledSources) || []
+    toast('桥接设置已保存并立即生效（最高音质 ' + $('bridgeMaxQuality').value + '，实际启用平台 ' + eff.join(' / ') + '）', 'ok')
+  })
+  const eyeCookie = $('bridgeNeteaseEye'), cookieInput = $('bridgeNeteaseCookie')
+  if (eyeCookie && cookieInput) eyeCookie.addEventListener('click', (ev) => {
+    ev.preventDefault()
+    cookieInput.type = cookieInput.type === 'password' ? 'text' : 'password'
+  })
+  $('btnBridgeSaveAdvanced').addEventListener('click', async () => {
+    if (!api || typeof api.bridgeSetSettings !== 'function') return toast('当前版本不支持在此修改', 'err')
+    const ms = (id) => Math.round(Number($(id).value))
+    const patch = {
+      searchTimeoutMs: ms('bridgeSearchTimeout'),
+      requestTimeoutMs: ms('bridgeRequestTimeout'),
+      resolveTimeoutMs: ms('bridgeResolveTimeout'),
+      initTimeoutMs: ms('bridgeInitTimeout'),
+      urlCacheTtlMs: ms('bridgeUrlCacheTtl') * 1000,
+      searchCacheTtlMs: ms('bridgeSearchCacheTtl') * 1000,
+      logLevel: $('bridgeLogLevel').value
+    }
+    const cookie = $('bridgeNeteaseCookie').value.trim()
+    if (cookie) patch.neteaseCookie = cookie
+    else if ($('bridgeClearNetease').checked) patch.clearNeteaseCookie = true
+    const r = await api.bridgeSetSettings(patch)
+    if (!r || !r.ok) return toast('保存失败：' + ((r && r.error) || '未知错误'), 'err')
+    await loadBridgeCard()
+    toast('高级设置已保存并立即生效', 'ok')
+  })
+  $('btnBridgeClearCache').addEventListener('click', async () => {
+    if (!api || typeof api.bridgeClearCache !== 'function') return toast('当前版本不支持此操作', 'err')
+    const r = await api.bridgeClearCache()
+    if (!r || !r.ok) return toast('清空缓存失败：' + ((r && r.error) || '未知错误'), 'err')
+    const c = (r.data && r.data.cleared) || {}
+    toast(`桥接缓存已清空（直链 ${c.urls || 0}，搜索 ${(c.searchQueries || 0) + (c.searchPages || 0)}，封面 ${c.covers || 0}，专辑 ${c.albums || 0}，歌手 ${c.artists || 0}）`, 'ok')
   })
   $('btnBridgeHealth').addEventListener('click', async () => {
     await loadBridgeCard()
     toast('已刷新桥接状态', 'ok')
-  })
-  $('btnBridgeEmbedDebug').addEventListener('click', () => {
-    if (!$('bridgeDebugEnabled').checked) return toast('调试台当前已关闭，请先勾选「启用调试台」并保存桥接设置', 'warn')
-    const wrap = $('bridgeDebugWrap'), frame = $('bridgeDebugFrame'), btn = $('btnBridgeEmbedDebug')
-    if (wrap.hidden) {
-      if (!frame.dataset.loaded) { frame.src = '/debug'; frame.dataset.loaded = '1' }
-      wrap.hidden = false
-      btn.textContent = '收起调试台'
-    } else {
-      wrap.hidden = true
-      btn.textContent = '内嵌显示调试台'
-    }
-  })
-  $('btnBridgeOpenDebug').addEventListener('click', () => {
-    if (!$('bridgeDebugEnabled').checked) return toast('调试台当前已关闭，请先勾选「启用调试台」并保存桥接设置', 'warn')
-    window.open('/debug', '_blank', 'noopener')
-  })
-  $('linkBridgeDebug').addEventListener('click', (ev) => {
-    if (!$('bridgeDebugEnabled').checked) { ev.preventDefault(); toast('调试台当前已关闭，请先勾选「启用调试台」并保存桥接设置', 'warn') }
   })
 })()
 
@@ -2045,7 +2104,7 @@ function updateAccHint(type) {
     u.placeholder = '内置桥接自动认证；外部桥接填 Subsonic 用户名'
     lg.placeholder = 'Subsonic 不需要，留空即可'
     el.innerHTML = '<b>Subsonic 桥接</b>：灌入后音源直接进入本服务的 Subsonic 兼容接口（<code>/rest</code>），TrackFerry 等客户端填服务地址 + 用户名密码即可当在线音源使用。'
-      + '<br>「内置 Subsonic 桥接」账号由统一服务自动维护，走同机回环令牌，<b>无需填写密码</b>；它的对外账号、密码、最高音质与调试台都在上方「内置 Subsonic 桥接」卡片里设置。如果要接入另一个 lx-harbor / lx-subsonic-bridge 实例，填它的服务地址（如 <code>http://192.168.1.10:7970</code>）和该实例的 Subsonic 用户名、密码即可。'
+      + '<br>「内置 Subsonic 桥接」账号由统一服务自动维护，走同机回环令牌，<b>无需填写密码</b>；它的对外账号、密码、最高音质与调试台都在左侧「Subsonic设置」页里设置。如果要接入另一个 lx-harbor / lx-subsonic-bridge 实例，填它的服务地址（如 <code>http://192.168.1.10:7970</code>）和该实例的 Subsonic 用户名、密码即可。'
   } else {
     u.placeholder = '填写该平台的登录账号'
     lg.placeholder = '该平台不需要，留空即可'
@@ -2207,8 +2266,8 @@ function renderImportTargets() {
   el.textContent = `灌入目标：${names}（${t.length} 个账号${multi ? '，同时灌入' : ''}）`
   el.className = 'sub'
   el.title = multi
-    ? '这些账号在「设置 → 服务平台账号」里勾了「参与批量灌入」。同名音源会按哪边可用平台更多来裁决，留多的那个。'
-    : '只灌这一个账号（没有其它账号勾了「参与批量灌入」）。在「设置 → 服务平台账号」里可勾选更多账号。'
+    ? '这些账号在「音源采集设置 → 服务平台账号」里勾了「参与批量灌入」。同名音源会按哪边可用平台更多来裁决，留多的那个。'
+    : '只灌这一个账号（没有其它账号勾了「参与批量灌入」）。在「音源采集设置 → 服务平台账号」里可勾选更多账号。'
 }
 
 function renderAccountSelector(sel) {
@@ -3289,7 +3348,7 @@ async function deleteSelected() {
     '· 只删本地记录，服务端上已灌入的脚本不会被删除（要撤掉请用「已灌入」页的删除）；\n' +
     (snapN ? '· 占位条目的「已灌入」账本会一并清除，之后不再参与巡检与灌入判定；\n' : '') +
     '· 删掉的条目会记入「不再自动采集」名单，后续爬取 / 采集站不会立刻加回；\n' +
-    '· 想恢复：设置 → 数据 → 清除删除记录后重新爬取，或导入含该条目的音源库 JSON。\n\n' +
+    '· 想恢复：采集设置 → 数据 → 清除删除记录后重新爬取，或导入含该条目的音源库 JSON。\n\n' +
     '此操作不可撤销（导出的备份文件不受影响）。'
   )) return
   const r = await api.dbDelete(ids)
@@ -3933,7 +3992,7 @@ async function refreshInstalled() {
     const info = $('insInfo')
     if (info) info.textContent = '未配置服务平台账号'
     const empty = $('insEmpty')
-    if (empty) { empty.hidden = false; empty.textContent = '请先在「设置 → 服务平台账号」里添加并选中一个账号，再管理其音源' }
+    if (empty) { empty.hidden = false; empty.textContent = '请先在「音源采集设置 → 服务平台账号」里添加并选中一个账号，再管理其音源' }
     const pubCard = $('pubCard')
     if (pubCard) pubCard.hidden = true
     return
@@ -4995,6 +5054,15 @@ async function boot() {
   }
   refreshJobChip()
   setInterval(refreshJobChip, 10000)   // 全局任务状态 chip（导航栏），10s 轮询
+  // 深链：/?view=subsonic-debug（/debug 兼容跳转也走这里）直接打开对应左侧栏目
+  try {
+    const raw = new URLSearchParams(location.search).get('view') || ''
+    const want = raw.replace(/[^a-z0-9_-]/gi, '')
+    if (want) {
+      const nav = document.querySelector('.nav-item[data-view="' + want + '"]')
+      if (nav && !nav.classList.contains('active')) nav.click()
+    }
+  } catch (e) {}
 }
 
 ;(async function start() {

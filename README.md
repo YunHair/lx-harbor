@@ -9,8 +9,8 @@
 - **自动采集**：内置 35 个 GitHub 仓库种子，叠加社区精选、可选关键词搜索发现、站外源/采集站；扫描仓库文件树与 Releases 压缩包，按内容指纹去重，默认只收最新版。
 - **沙箱验证**：隔离子进程 + Node `--permission` 只读白名单 + VM + 出站配额，真实调用脚本取链并校验；支持快速/深度检测，自动识别混淆、恶意指纹与重复源。
 - **批量灌入**：通过检测的脚本批量灌入内置 Subsonic 桥接（同时保留 lxserver / geelonn / songloft / musicsync 适配器）；同名按规则裁决，失败如实报告。
-- **Subsonic 桥接**：`/rest/*` 兼容 Subsonic / OpenSubsonic，针对 TrackFerry 做了稳定性适配（见下）；带 `/debug` 调试台与 `/health` 健康检查。
-- **内置设置页**：设置页内置「内置 Subsonic 桥接」卡片，账号密码、最高音质、调试台开关都在界面里设置；`/debug`、`/health` 等桥接页面可直接内嵌或一键打开，无需再记地址。
+- **Subsonic 桥接**：`/rest/*` 兼容 Subsonic / OpenSubsonic，针对 TrackFerry 做了稳定性适配（见下）；带 `/health` 健康检查，左侧栏内置「Subsonic调试」（原 `/debug` 页面已原生整合，样式与主界面统一）。
+- **内置页面**：左侧导航与「音源采集设置」平级提供「Subsonic设置」和「Subsonic调试」两页。设置页管理账号密码、最高音质、启用平台、搜索/取链超时、缓存 TTL、日志级别、网易云 Cookie 与清空缓存，改完立即生效；调试页支持搜索测试、试听/下载、Subsonic API 控制台、音源脚本管理与实时日志。
 - **管理与自动化**：Web 工作台管理脚本启停、平台开关、巡检、追更；支持「一键全流程」（爬取 → 检测 → 灌入）及定时无人值守。
 - **容器友好**：主进程非 root、只读根文件系统、`cap_drop: ALL`、`no-new-privileges`、内置 `HEALTHCHECK`；入口脚本会自动修正挂载目录属主（`PUID`/`PGID`，默认 1000:1000）并降权；提供 amd64/arm64 多架构镜像。
 
@@ -60,13 +60,13 @@ curl "http://127.0.0.1:7970/rest/ping.view?u=trackferry&p=你的密码&v=1.16.1&
 ## 首次使用说明
 
 1. **工作台账号**：打开 `http://<宿主机IP>:7970/`，按页面提示创建并登录工作台账号（`/` 与 `/api/*` 用这套账号，与 Subsonic 账号相互独立，首个注册用户为管理员）。
-2. **配置 GitHub Token（可选，推荐）**：`设置 → 采集源 → GitHub Token`，可把 API 配额从 60 次/小时提升到 5000 次/小时；同一页可调整仓库清单、搜索发现、代理/镜像。
-3. **采集并灌入**：首次启动音源库为空。在「音源库」页点「一键全流程」，依次执行「增量爬取 → 沙箱真实取链检测 → 批量灌入内置 Subsonic 桥接」，首次需要数分钟，进度见日志页；完成后在「已灌入」页和 `/debug` 可见脚本。
-4. **设置内置 Subsonic 账号**：登录工作台后进入「设置 → 内置 Subsonic 桥接」，在这里设置 TrackFerry 要用的用户名、密码、最高音质与调试台开关（**不再使用 `SUBSONIC_USER` / `SUBSONIC_PASSWORD` 环境变量**）。首次启动默认账号密码均为 `trackferry`，请尽快修改；账号文件 `sources/.lxbridge-account.json` 会记住修改。
+2. **配置 GitHub Token（可选，推荐）**：左侧「采集源」页 →「GitHub 爬取」→ GitHub Token，可把 API 配额从 60 次/小时提升到 5000 次/小时；同一页可调整仓库清单、搜索发现、代理/镜像与定时爬取。
+3. **采集并灌入**：首次启动音源库为空。在「音源库」页点「一键全流程」，依次执行「增量爬取 → 沙箱真实取链检测 → 批量灌入内置 Subsonic 桥接」，首次需要数分钟，进度见日志页；完成后在「已灌入」页和左侧「Subsonic调试」可见脚本。
+4. **设置内置 Subsonic 账号与桥接参数**：登录工作台后进入左侧「Subsonic设置」，在这里设置 TrackFerry 要用的用户名、密码、最高音质与启用平台（**不再使用 `SUBSONIC_USER` / `SUBSONIC_PASSWORD` 环境变量**）；展开「高级设置」还能改搜索总预算、请求/取链/初始化超时、直链/搜索缓存时长、日志级别与网易云 Cookie。首次启动默认账号密码均为 `trackferry`，请尽快修改；设置保存在 `sources/.lxbridge-settings.json`，重启后保持并优先于环境变量。
 5. **连接 TrackFerry**：服务器地址填 `http://<宿主机IP>:7970`（**不要**带 `/rest`；若客户端只接受完整 API 地址则填 `http://<宿主机IP>:7970/rest`），用户名/密码填写上一步设置的内置 Subsonic 账号。连接信息卡片里有复制按钮。
-6. **调试台与健康检查**：在「设置 → 内置 Subsonic 桥接」卡片里可直接「内嵌显示调试台」或新窗口打开 `/debug`（已登录工作台时无需再输密码，未登录仍使用 Subsonic 账号 Basic 认证）；`/health` 可刷新查看。调试台支持试听、看日志与取链失败统计、清缓存、在线增删脚本、改密；也可以在卡片里直接关闭调试台。
-7. **自动更新（默认关闭）**：内置仓库种子写死在镜像里，不会自动变化；升级镜像后可点「恢复默认仓库」补回新增种子。想要无人值守，在「设置 → 定时任务」打开「启用定时爬取」和「爬取结束后自动灌入」，可选开启定时巡检。默认已开启的只有社区精选订阅与已入库脚本追更（按脚本 `updateUrl` 自动拉新版）。
-8. **数据备份**：整个 `/data` 卷即全部状态；其中 `sources/.lxbridge-ids.json`（TrackFerry 短 ID 映射）、`sources/.lxbridge-account.json`（Subsonic 账号）与 `sources/.lxbridge-settings.json`（界面保存的音质/调试台设置）请务必保留。
+6. **调试与健康检查**：左侧「Subsonic调试」页可直接搜索试听、校验是否整首与真实格式、下载当前曲目、发送 Subsonic API 请求、查看运行日志与取链失败统计、在线增删音源脚本、清空缓存；`/health` 可在「Subsonic设置」页刷新查看。原独立 `/debug` 页面已取消，访问 `/debug` 会 302 跳转到「Subsonic调试」。
+7. **自动更新（默认关闭）**：内置仓库种子写死在镜像里，不会自动变化；升级镜像后可点「恢复默认仓库」补回新增种子。想要无人值守，在「采集源」页的「定时爬取」卡片里打开「启用定时爬取」和「爬取结束后自动灌入」，并可在「音源采集设置 → 健康巡检」开启定时巡检。默认已开启的只有社区精选订阅与已入库脚本追更（按脚本 `updateUrl` 自动拉新版）。
+8. **数据备份**：整个 `/data` 卷即全部状态；其中 `sources/.lxbridge-ids.json`（TrackFerry 短 ID 映射）、`sources/.lxbridge-account.json`（Subsonic 账号）与 `sources/.lxbridge-settings.json`（界面保存的桥接设置）请务必保留。
 
 ## 环境变量
 
@@ -78,19 +78,21 @@ curl "http://127.0.0.1:7970/rest/ping.view?u=trackferry&p=你的密码&v=1.16.1&
 | `PUID` / `PGID` | `1000` / `1000` | 容器进程以该 UID/GID 运行；入口会把 `DATA_DIR` 属主修正为它。宿主机目录属主是其他用户时（如 1026）改这两个值即可 |
 | `LX_SOURCE_DIR` | `<DATA_DIR>/sources` | 桥接音源脚本目录（默认跟随 `DATA_DIR`，一般不用单独设置） |
 | `LX_SOURCE_FILE` | 空 | 额外只读加载一个指定脚本 |
-| `ACCOUNT_FILE` | `<LX_SOURCE_DIR>/.lxbridge-account.json` | 内置 Subsonic 账号文件路径（账号在 Web 工作台「设置 → 内置 Subsonic 桥接」里配置，不走环境变量；旧装已有的该文件继续生效） |
-| `ENABLED_SOURCES` | 空（自动全部） | 限定桥接启用的平台，逗号分隔：`kw,kg,tx,wy,mg` |
+| `ACCOUNT_FILE` | `<LX_SOURCE_DIR>/.lxbridge-account.json` | 内置 Subsonic 账号文件路径（账号在 Web 工作台左侧「Subsonic设置」里配置，不走环境变量；旧装已有的该文件继续生效） |
+| `ENABLED_SOURCES` | 空（自动全部） | 限定桥接启用的平台，逗号分隔：`kw,kg,tx,wy,mg`（可在「Subsonic设置」页勾选，界面保存值优先） |
 | `MAX_QUALITY` | `320k` | 取链最高音质：`128k` / `320k` / `flac` / `flac24bit`（界面里改过之后以 `sources/.lxbridge-settings.json` 为准） |
-| `SEARCH_TIMEOUT_MS` | `3500` | Subsonic 搜索总预算 |
+| `SEARCH_TIMEOUT_MS` | `3500` | Subsonic 搜索总预算（可在「Subsonic设置」页「高级设置」修改，下同） |
 | `REQUEST_TIMEOUT_MS` | `8000` | 单平台搜索请求超时 |
 | `RESOLVE_TIMEOUT_MS` | `3000` | 单脚本取链超时 |
 | `LX_INIT_TIMEOUT_MS` | `10000` | 脚本初始化超时 |
 | `SEARCH_CACHE_TTL_MS` / `URL_CACHE_TTL_MS` | `300000` / `120000` | 搜索 / 直链缓存 |
-| `NETEASE_COOKIE` | 空 | 可选，网易云搜索 Cookie |
-| `DEBUG_UI` | `1` | 设 `0` 关闭 `/debug`（界面里的调试台开关会覆盖并持久化） |
-| `LOG_LEVEL` | `info` | `debug` / `info` / `warn` / `error` |
-| `BRIDGE_MOCK_SEARCH` | `0` | 设 `1` 返回模拟搜索结果，仅自测用 |
+| `NETEASE_COOKIE` | 空 | 可选，网易云搜索 Cookie（可在「Subsonic设置」页「高级设置」填写或清除） |
+| `DEBUG_UI` | `1` | 设 `0` 关闭 `/debug` 兼容跳转（左侧「Subsonic调试」始终可用，受工作台登录保护） |
+| `LOG_LEVEL` | `info` | `debug` / `info` / `warn` / `error`（可在「Subsonic设置」页「高级设置」随时切换） |
+| `BRIDGE_MOCK_SEARCH` | `0` | 设 `1` 返回模拟搜索结果，仅自测用（仅环境变量） |
 | `TZ` / `TIMEZONE` | `Asia/Shanghai` | 日志时区 |
+
+> 上表中可在界面修改的项，在左侧「Subsonic设置」页对应控件里改完立即生效并写入 `sources/.lxbridge-settings.json`，重启后保持；环境变量只作为该文件尚未保存该项时的默认值。`PORT` / `HOST` / `DATA_DIR` / `PUID` / `PGID` 等部署参数仍只能通过环境变量设置。
 
 GitHub Token、仓库清单、采集与检测策略、代理/镜像、定时任务、AI 复检、工作台用户等都在 Web 界面配置，持久化在 `DATA_DIR`。
 
@@ -103,9 +105,9 @@ GitHub Token、仓库清单、采集与检测策略、代理/镜像、定时任�
 - **音质映射**：`format=mp3&maxBitRate=320` 先请求 `320k`，失败再降 `128k`；`format=flac` 按 `MAX_QUALITY` 请求无损。服务不做转码，以脚本实际返回为准。
 - **试听拦截与兜底**：小于整首 65% 且不短于 60 秒的片段判为试听；取链失败按「缓存直链 → 同源重取 → 同源其它音质 → 跨平台换源」兜底；连接 6 秒、无数据 60 秒超时。
 - **歌词与日志**：`getLyricsBySongId` 返回带毫秒时间轴的同步歌词；`/rest/*` 逐接口记录访问日志，播放日志带 `客户端 TrackFerry @ IP`。
-- **已知特性**：直链缓存有效期 120 秒内，同一首歌先播放 320k 再请求 `flac` 会复用缓存的 320k 直链；如需无损可清缓存或等缓存过期。
+- **已知特性**：直链缓存有效期 120 秒内，同一首歌先播放 320k 再请求 `flac` 会复用缓存的 320k 直链；如需无损可清缓存（「Subsonic设置」页的「清空桥接缓存」或「Subsonic调试」页右上角「清空缓存」）或等缓存过期。
 
-从原 `lx-subsonic-bridge` 或 1.0.3 及更早版本升级：把原 `sources/` 挂载为 `LX_SOURCE_DIR`（或复制到 `<DATA_DIR>/sources`），至少保留 `.lxbridge-ids.json` 与 `.lxbridge-account.json`；端口由 4533 改为 7970（可用 `PORT` 改回）；TrackFerry 地址改为 `http://<IP>:<PORT>`。**1.0.4 起账号不再从环境变量读取**：已有的 `.lxbridge-account.json` 会继续沿用，新装默认 `trackferry` / `trackferry`，请到「设置 → 内置 Subsonic 桥接」里修改。
+从原 `lx-subsonic-bridge` 或 1.0.3 及更早版本升级：把原 `sources/` 挂载为 `LX_SOURCE_DIR`（或复制到 `<DATA_DIR>/sources`），至少保留 `.lxbridge-ids.json` 与 `.lxbridge-account.json`；端口由 4533 改为 7970（可用 `PORT` 改回）；TrackFerry 地址改为 `http://<IP>:<PORT>`。**1.0.4 起账号不再从环境变量读取**：已有的 `.lxbridge-account.json` 会继续沿用，新装默认 `trackferry` / `trackferry`，请到左侧「Subsonic设置」里修改。
 
 ## 常见问题
 
@@ -116,19 +118,19 @@ GitHub Token、仓库清单、采集与检测策略、代理/镜像、定时任�
 
 ## 重要提醒
 
-- **先改密码**：登录工作台后到「设置 → 内置 Subsonic 桥接」把默认用户名/密码（`trackferry` / `trackferry`）改掉；不要把 `.env`、`data/` 或含凭据的 `config.json` 提交到 Git。
-- **调试台只在内网用**：`/debug` 会返回当前 Subsonic 临时令牌给已登录的浏览器，公网部署请确认调试台只在可信网络开放，或在设置卡片里关闭调试台（关闭后仍可从 Web 工作台灌入）。
+- **先改密码**：登录工作台后到左侧「Subsonic设置」把默认用户名/密码（`trackferry` / `trackferry`）改掉；不要把 `.env`、`data/` 或含凭据的 `config.json` 提交到 Git。
+- **调试页只在内网用**：「Subsonic调试」会返回当前 Subsonic 临时令牌给已登录工作台的浏览器，公网部署请确认工作台账号安全或仅在可信网络开放；`/debug/api/*` 也支持 Subsonic 账号 Basic 认证，请先改掉默认密码。
 - **资源占用**：实测空闲约 60 MB，日常常驻约 70–110 MB，检测阶段峰值约 0.5–0.6 GB（默认 8 并发检测子进程，每个约 50 MB，检测完回收）。建议容器加 `mem_limit: 768m`～`1g`，或在设置里调低检测并发（4 并发约需 400 MB 以内）。
-- **定时任务默认关闭**：定时爬取、爬完自动灌入、定时巡检均默认关闭，需在「设置 → 定时任务」手动开启；容器需保持运行。开启巡检后，连续失效的音源会被自动停用（默认只停用不删除），可能减少 TrackFerry 可播放曲目。
-- **接口入口**：`/` 与 `/api/*` 为工作台；`/rest/*` 为 Subsonic 接口；`/debug` 为调试台；`/_lxharbor/v1/*` 为内部控制接口（仅同机回环令牌或 Basic 认证）；`/health` 公开。只有一个对外端口。
+- **定时任务默认关闭**：定时爬取、爬完自动灌入、定时巡检均默认关闭，需在「音源采集设置 → 定时任务」手动开启；容器需保持运行。开启巡检后，连续失效的音源会被自动停用（默认只停用不删除），可能减少 TrackFerry 可播放曲目。
+- **接口入口**：`/` 与 `/api/*` 为工作台；`/rest/*` 为 Subsonic 接口；`/debug` 为兼容跳转（→ `/?view=subsonic-debug`）；`/_lxharbor/v1/*` 为内部控制接口（仅同机回环令牌或 Basic 认证）；`/health` 公开。只有一个对外端口。
 - **安全边界**：桥接运行音源脚本使用进程内 `node:vm`（不是安全边界），请不要在没有容器隔离的裸机上长期运行不可信脚本；检测阶段另有子进程 + Node `--permission` 沙箱，但也不等同于完整虚拟机隔离。请保持镜像更新。
 - **脚本与合规**：本项目及镜像不分发任何第三方音源脚本，也不含 `data/`；采集到的脚本由使用者自行选择、验证与使用，请遵守所在地区法律、音乐平台条款与脚本作者许可。
 - **许可**：本项目衍生自 `lx-hunter`（GPL-3.0-or-later）与 `lx-subsonic-bridge`（MIT），整体以 **GPL-3.0-or-later** 发布。原始许可证见 `docs/licenses/`，归属与修改清单见 `NOTICE`。上游的 PC 桌面版（Electron）不在本项目范围内。
 
 ## 版本与镜像
 
-- 版本号采用三段式 `主.次.修订`，**逢十进一**：`1.0.4` → … → `1.0.9` → `1.1.0` → … → `1.9.9` → `2.0.0`。
-- 每次发布推送 GHCR 标签：`latest`、`1.0.4`、`1.0` 与 `sha-<短SHA>`（旧版本标签保留）：`ghcr.io/yunhair/lx-harbor`。
+- 版本号采用三段式 `主.次.修订`，**逢十进一**：`1.0.5` → … → `1.0.9` → `1.1.0` → … → `1.9.9` → `2.0.0`。
+- 每次发布推送 GHCR 标签：`latest`、`1.0.5`、`1.0` 与 `sha-<短SHA>`（旧版本标签保留）：`ghcr.io/yunhair/lx-harbor`。
 
 ## 测试
 

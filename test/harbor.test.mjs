@@ -191,7 +191,7 @@ try {
   assert.match(st.json.data.msg, /已连接 Subsonic 桥接/)
   console.log('✓ 内置账号免密测试连接成功：' + st.json.data.msg)
 
-  // 设置页「内置 Subsonic 桥接」接口：信息 / 工作台会话直接进调试台
+  // 左侧「Subsonic设置」页接口：信息 / 工作台会话直接进调试台
   const bi = await jsonReq('/api/bridge/info')
   assert.equal(bi.json.ok, true, JSON.stringify(bi.json))
   assert.equal(bi.json.data.embedded, true)
@@ -199,22 +199,23 @@ try {
   assert.equal(bi.json.data.account.defaultPassword, false)
   assert.equal(bi.json.data.endpoints.rest, '/rest')
   assert.equal(bi.json.data.endpoints.debug, '/debug')
-  const dbgCookie = await fetch(`${BASE}/debug`, { headers: { Cookie: cookie } })
-  assert.equal(dbgCookie.status, 200)
+  const dbgCookie = await fetch(`${BASE}/debug`, { headers: { Cookie: cookie }, redirect: 'manual' })
+  assert.equal(dbgCookie.status, 302)
+  assert.equal(dbgCookie.headers.get('location'), '/?view=subsonic-debug')
   const dbgApiCookie = await fetch(`${BASE}/debug/api/account`, { headers: { Cookie: cookie } })
   assert.equal(dbgApiCookie.status, 200)
-  console.log('✓ /api/bridge/info 可读；工作台登录会话可直接打开 /debug 页面与接口')
+  console.log('✓ /api/bridge/info 可读；工作台登录会话可打开调试接口，/debug 跳转到左侧栏「Subsonic调试」')
 
   // 调试台与 Subsonic 鉴权
   const noAuth = await fetch(`${BASE}/_lxharbor/v1/ping`)
   assert.equal(noAuth.status, 401)
-  const noDebug = await fetch(`${BASE}/debug`)
+  const noDebug = await fetch(`${BASE}/debug/api/account`)
   assert.equal(noDebug.status, 401)
-  const dbg = await fetch(`${BASE}/debug`, { headers: { Authorization: basic } })
+  const dbg = await fetch(`${BASE}/debug/api/account`, { headers: { Authorization: basic } })
   assert.equal(dbg.status, 200)
   const ping = await subsonic('ping')
   assert.equal(ping.body.status, 'ok')
-  console.log('✓ 控制接口/调试台未授权 401；Subsonic Basic/令牌鉴权 ping=ok')
+  console.log('✓ 控制接口/调试接口未授权 401；Subsonic Basic/令牌鉴权 ping=ok')
 
   // 通过适配器上传脚本（等价于外部桥接接入路径）
   const up = await adapter.upload(acct, SCRIPT, 'Harbor Integration Source')
@@ -292,7 +293,14 @@ try {
   const html = await root.text()
   assert.match(html, /音源港湾/)
   assert.match(html, /btnAutoPipeline/)
-  console.log('✓ 根路径返回统一版工作台页面（含「一键全流程」入口）')
+  // 左侧栏平级三页：音源采集设置 / Subsonic设置 / Subsonic调试；调试页已原生整合（不再内嵌 /debug iframe）
+  assert.ok(html.includes('音源采集设置</button>'))
+  assert.ok(html.includes('Subsonic设置</button>'))
+  assert.ok(html.includes('Subsonic调试</button>'))
+  assert.ok(html.includes('id="view-subsonic-debug"'))
+  assert.ok(html.includes('subsonic-debug.js?v='))
+  assert.ok(!html.includes('bridgeDebugFrame') && !html.includes('harborDebugLink'))
+  console.log('✓ 根路径返回统一版工作台页面（含「一键全流程」入口；左侧栏含音源采集设置 / Subsonic设置 / Subsonic调试原生页）')
 
   // 设置页修改内置 Subsonic 账号 / 音质 / 调试台开关（工作台管理员接口，即时生效）
   const badAcc = await jsonReq('/api/bridge/account', { method: 'POST', body: { user: 'bad name!', newPassword: '' } })
@@ -329,6 +337,93 @@ try {
   assert.equal((await fetch(`${BASE}/debug`)).status, 404)
   assert.equal((await jsonReq('/api/bridge/settings', { method: 'POST', body: { debugUi: true } })).json.ok, true)
   console.log('✓ 工作台可修改内置 Subsonic 账号（旧凭据立即失效）、最高音质与调试台开关')
+
+  // 1.0.5：桥接设置项扩展（启用平台 / 超时 / 缓存 / 日志级别 / 网易云 Cookie / 清空缓存）
+  // 前面的用例已把脚本删光，这里临时通过调试台接口再挂一个（kw/tx），测完删除
+  const addPlatSrc = await jsonReq('/debug/api/sources/add', {
+    method: 'POST',
+    body: { filename: 'platform-setting-test.js', content: SCRIPT },
+  })
+  assert.equal(addPlatSrc.json.ok, true, JSON.stringify(addPlatSrc.json))
+  const infoBefore = (await jsonReq('/api/bridge/info')).json
+  assert.equal(infoBefore.ok, true, JSON.stringify(infoBefore))
+  const capsNow = (infoBefore.data && infoBefore.data.health && infoBefore.data.health.capabilities) || {}
+  const ALL_PLATS = ['kw', 'kg', 'tx', 'wy', 'mg']
+  const supIds = ALL_PLATS.filter((id) => capsNow[id] && capsNow[id].qualitys && capsNow[id].qualitys.length)
+  assert.ok(supIds.length > 0, '测试脚本应至少支持一个平台：' + JSON.stringify(capsNow))
+  const onlyId = supIds[0]
+  const unsupId = ALL_PLATS.find((id) => !supIds.includes(id))
+  const expSet = await jsonReq('/api/bridge/settings', {
+    method: 'POST',
+    body: {
+      enabledSources: [onlyId],
+      searchTimeoutMs: 4000,
+      requestTimeoutMs: 6000,
+      resolveTimeoutMs: 2500,
+      initTimeoutMs: 8000,
+      urlCacheTtlMs: 60000,
+      searchCacheTtlMs: 120000,
+      logLevel: 'debug',
+      neteaseCookie: 'MUSIC_U=it-cookie',
+    },
+  })
+  assert.equal(expSet.json.ok, true, JSON.stringify(expSet.json))
+  const es = expSet.json.data.settings
+  assert.deepEqual(es.enabledSources, [onlyId])
+  assert.equal(es.searchTimeoutMs, 4000)
+  assert.equal(es.requestTimeoutMs, 6000)
+  assert.equal(es.resolveTimeoutMs, 2500)
+  assert.equal(es.initTimeoutMs, 8000)
+  assert.equal(es.urlCacheTtlMs, 60000)
+  assert.equal(es.searchCacheTtlMs, 120000)
+  assert.equal(es.logLevel, 'debug')
+  assert.equal(es.neteaseCookieSet, true)
+  assert.equal(es.neteaseCookie, undefined)
+  assert.deepEqual(expSet.json.data.health.enabledSources, [onlyId])
+  const dbg2 = await fetch(`${BASE}/debug/api/session`, { headers: { Cookie: cookie } }).then((r) => r.json())
+  assert.equal(dbg2.settings.searchTimeoutMs, 4000)
+  assert.equal(dbg2.settings.logLevel, 'debug')
+  assert.deepEqual(dbg2.enabledSources, [onlyId])
+  // 非法值全部拒绝且不改动现有配置
+  assert.equal((await jsonReq('/api/bridge/settings', { method: 'POST', body: { searchTimeoutMs: 10 } })).json.ok, false)
+  assert.equal((await jsonReq('/api/bridge/settings', { method: 'POST', body: { logLevel: 'trace' } })).json.ok, false)
+  assert.equal((await jsonReq('/api/bridge/settings', { method: 'POST', body: { enabledSources: [] } })).json.ok, false)
+  if (unsupId) {
+    const badPlat = await jsonReq('/api/bridge/settings', { method: 'POST', body: { enabledSources: [unsupId] } })
+    assert.equal(badPlat.json.ok, false)
+    const afterBad = (await jsonReq('/api/bridge/info')).json.data
+    assert.deepEqual(afterBad.settings.enabledSources, [onlyId])
+    assert.deepEqual(afterBad.health.enabledSources, [onlyId])
+  }
+  // 清空内存缓存
+  const clr = await jsonReq('/api/bridge/cache/clear', { method: 'POST', body: {} })
+  assert.equal(clr.json.ok, true, JSON.stringify(clr.json))
+  assert.equal(typeof clr.json.data.cleared.urls, 'number')
+  // 恢复默认（全部平台、默认超时、info 日志、清掉 Cookie）
+  const rst = await jsonReq('/api/bridge/settings', {
+    method: 'POST',
+    body: {
+      enabledSources: ALL_PLATS,
+      searchTimeoutMs: 3500,
+      requestTimeoutMs: 8000,
+      resolveTimeoutMs: 3000,
+      initTimeoutMs: 10000,
+      urlCacheTtlMs: 120000,
+      searchCacheTtlMs: 300000,
+      logLevel: 'info',
+      clearNeteaseCookie: true,
+    },
+  })
+  assert.equal(rst.json.ok, true, JSON.stringify(rst.json))
+  assert.equal(rst.json.data.settings.neteaseCookieSet, false)
+  assert.equal(rst.json.data.settings.logLevel, 'info')
+  assert.deepEqual(rst.json.data.health.enabledSources, supIds)
+  const delPlatSrc = await jsonReq('/debug/api/sources/delete', {
+    method: 'POST',
+    body: { file: 'platform-setting-test.js' },
+  })
+  assert.equal(delPlatSrc.json.ok, true, JSON.stringify(delPlatSrc.json))
+  console.log('✓ 桥接设置项扩展：启用平台 / 超时 / 缓存 / 日志级别 / 网易云 Cookie / 清空缓存 即时生效且非法值被拒')
 
   console.log('\nHARBOR INTEGRATION TESTS PASSED')
 } catch (err) {

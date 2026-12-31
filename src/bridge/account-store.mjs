@@ -6,7 +6,7 @@ import { createHash, randomBytes, timingSafeEqual, scryptSync } from 'node:crypt
  * 账号存储：把内置 Subsonic 桥接的用户名 / 密码哈希保存在数据目录。
  *
  * 密码哈希：scrypt（Node 内置），格式 scrypt$<saltHex>$<derivedHex>
- * 账号在 Web 工作台「设置 → 内置 Subsonic 桥接」里配置（不再从环境变量读取）：
+ * 账号在 Web 工作台左侧「Subsonic设置」里配置（不再从环境变量读取）：
  *  - 首次启动生成默认账号 trackferry / trackferry（source=default），界面会提示尽快修改；
  *  - 之后以文件为准，重启 / 升级镜像不会覆盖已在界面里改过的账号。
  */
@@ -37,7 +37,7 @@ export class AccountStore {
     }
     this._rememberPassword(DEFAULT_PASSWORD)
     this.save()
-    this.logger?.info(`已创建默认 Subsonic 账号 ${DEFAULT_USER}（请到 Web 工作台「设置 → 内置 Subsonic 桥接」修改用户名和密码）`)
+    this.logger?.info(`已创建默认 Subsonic 账号 ${DEFAULT_USER}（请到 Web 工作台左侧「Subsonic设置」修改用户名和密码）`)
   }
 
   save() {

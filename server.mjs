@@ -120,7 +120,7 @@ async function main() {
   }
 
   // 内置 Subsonic 账号：首次启动生成默认账号，之后以数据目录里的账号文件为准；
-  // 修改入口是 Web 工作台「设置 → 内置 Subsonic 桥接」（不再读取环境变量）。
+  // 修改入口是 Web 工作台左侧「Subsonic设置」（不再读取环境变量）。
   const accountStore = new AccountStore({
     file: config.accountFile || path.join(SOURCE_DIR, '.lxbridge-account.json'),
     logger,
@@ -162,7 +162,7 @@ async function main() {
     logger,
     startedAt,
     manager,
-    // 已登录 Web 工作台的管理员会话可直接打开 /debug（同一个浏览器里从设置页内嵌/新窗口进入无需再输 Basic 密码）
+    // 已登录 Web 工作台的管理员会话可直接调用 /debug/api/*（左侧栏「Subsonic调试」原生视图使用）
     sessionAuth: typeof hunterWeb.isAuthed === 'function' ? hunterWeb.isAuthed : null,
   })
   const controlHandler = createControlHandler({ config, service, logger, manager })
@@ -244,11 +244,12 @@ async function main() {
     const handle = async () => {
       // 控制接口（给猎手灌入用）
       if (pathname.startsWith('/_lxharbor/')) return controlHandler(req, res, pathname)
-      // 调试台（开关在 Web 工作台「设置 → 内置 Subsonic 桥接」里可随时切换）
-      if (pathname === '/debug' || pathname.startsWith('/debug/')) {
+      // 调试台：/debug 只做兼容跳转到工作台左侧栏「Subsonic调试」；/debug/api/* 供其调用（工作台会话鉴权）
+      if (pathname === '/debug' || pathname === '/debug/') {
         if (config.debugUi) return debugHandler(req, res)
-        return sendJson(res, 404, { ok: false, error: 'debug_disabled', message: '调试台已关闭（可在 Web 工作台 设置 → 内置 Subsonic 桥接 中开启）' })
+        return sendJson(res, 404, { ok: false, error: 'debug_disabled', message: '调试台兼容入口已关闭（DEBUG_UI=0）；左侧栏「Subsonic调试」仍可正常使用' })
       }
+      if (pathname.startsWith('/debug/')) return debugHandler(req, res)
       // 统一健康检查
       if (pathname === '/health') return bridgeHandler(req, res)
       // Subsonic 兼容接口与模拟音频
@@ -293,10 +294,10 @@ async function main() {
   logger.info(`音源港湾 lx-harbor 已启动：http://${PUBLIC_HOST === '0.0.0.0' ? '<本机IP>' : PUBLIC_HOST}:${PUBLIC_PORT}`)
   logger.info(`Web 工作台（采集 → 沙箱检测 → 灌入）：http://<本机IP>:${PUBLIC_PORT}/`)
   logger.info(`Subsonic 服务器地址（TrackFerry 等客户端填这个）：http://<本机IP>:${PUBLIC_PORT}  （API 前缀 /rest，用户名 ${config.user}）`)
-  if (config.debugUi) logger.info(`桥接调试台：http://<本机IP>:${PUBLIC_PORT}/debug （Subsonic 同一组账号密码）`)
-  logger.info(`内置 Subsonic 账号：${config.user}（可在 Web 工作台「设置 → 内置 Subsonic 桥接」修改账号、密码、音质与调试台）`)
+  if (config.debugUi) logger.info(`调试台兼容跳转：http://<本机IP>:${PUBLIC_PORT}/debug → 工作台左侧栏「Subsonic调试」`)
+  logger.info(`内置 Subsonic 账号：${config.user}（可在 Web 工作台左侧「Subsonic设置」修改账号、密码与音质）`)
   logger.info(`数据目录：${DATA_DIR}；音源目录：${SOURCE_DIR}`)
-  if (config.passwordIsDefault) logger.warn('当前内置 Subsonic 账号仍在使用默认密码，请登录 Web 工作台「设置 → 内置 Subsonic 桥接」修改')
+  if (config.passwordIsDefault) logger.warn('当前内置 Subsonic 账号仍在使用默认密码，请登录 Web 工作台左侧「Subsonic设置」修改')
 
   const shutdown = (signal) => {
     logger.info(`收到 ${signal}，正在关闭…`)

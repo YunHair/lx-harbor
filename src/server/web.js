@@ -389,6 +389,12 @@ route('POST', '/api/bridge/settings', guard((req, res, ctx) => {
   if (!admin) throw new Error('当前没有运行内置 Subsonic 桥接（非统一版模式）')
   return admin.updateSettings(ctx.body || {})
 }))
+route('POST', '/api/bridge/cache/clear', guard((req) => {
+  assertAdmin(req, '清空内置 Subsonic 桥接缓存')
+  const admin = bridgeAdmin()
+  if (!admin) throw new Error('当前没有运行内置 Subsonic 桥接（非统一版模式）')
+  return admin.clearCache()
+}))
 
 // 统一版：一键全流程（增量爬取 → 沙箱真实检测 → 批量灌入可用音源）
 // 与定时任务 runAutoPipeline 完全同一套逻辑，手动点击走这里，不另起一套规则。

@@ -20,7 +20,7 @@ function localFormatter(timeZone) {
 }
 
 export function createLogger(level = 'info', timeZone = 'Asia/Shanghai') {
-  const threshold = LEVELS[level] ?? LEVELS.info
+  let threshold = LEVELS[level] ?? LEVELS.info
   const entries = []
   const formatLocal = localFormatter(timeZone)
 
@@ -60,6 +60,15 @@ export function createLogger(level = 'info', timeZone = 'Asia/Shanghai') {
     },
     clearEntries() {
       entries.length = 0
+    },
+    // 运行时切换日志级别（设置页「高级设置 → 日志级别」用）：只影响之后写入的日志
+    setLevel(next) {
+      if (!Object.prototype.hasOwnProperty.call(LEVELS, next)) return false
+      threshold = LEVELS[next]
+      return true
+    },
+    getLevel() {
+      return Object.keys(LEVELS).find((k) => LEVELS[k] === threshold) || 'info'
     },
   }
 }

@@ -160,24 +160,16 @@ try {
   console.log('✓ getLyricsBySongId')
 
   // ---------- 调试 Web ----------
-  const debugUnauth = await fetch(`${BASE}/debug`)
-  assert.equal(debugUnauth.status, 401)
-  assert.ok((debugUnauth.headers.get('www-authenticate') || '').startsWith('Basic'))
-  console.log('✓ /debug requires Basic auth')
+  // /debug 独立页面已取消：统一 302 跳到工作台左侧栏「Subsonic调试」
+  const debugRedirect = await fetch(`${BASE}/debug`, { redirect: 'manual' })
+  assert.equal(debugRedirect.status, 302)
+  assert.equal(debugRedirect.headers.get('location'), '/?view=subsonic-debug')
+  const debugApiUnauth = await fetch(`${BASE}/debug/api/session`)
+  assert.equal(debugApiUnauth.status, 401)
+  assert.ok((debugApiUnauth.headers.get('www-authenticate') || '').startsWith('Basic'))
+  console.log('✓ /debug 302 → /?view=subsonic-debug；/debug/api/* 仍需鉴权')
 
   const basic = 'Basic ' + Buffer.from(`${USER}:${PASSWORD}`).toString('base64')
-  const debugWrong = await fetch(`${BASE}/debug`, {
-    headers: { Authorization: 'Basic ' + Buffer.from(`${USER}:wrong`).toString('base64') },
-  })
-  assert.equal(debugWrong.status, 401)
-
-  const debugPage = await fetch(`${BASE}/debug`, { headers: { Authorization: basic } })
-  assert.equal(debugPage.status, 200)
-  const html = await debugPage.text()
-  assert.ok(html.includes('LX → Subsonic 调试台'))
-  assert.ok(html.includes('id="search-form"'))
-  assert.ok(html.includes('id="audio"'))
-  console.log('✓ /debug page served')
 
   const sessionResp = await fetch(`${BASE}/debug/api/session`, { headers: { Authorization: basic } })
   assert.equal(sessionResp.status, 200)
