@@ -113,7 +113,7 @@ jobs:
           import json
           d = json.load(open('/tmp/harbor-health.json'))
           assert d.get('ok') is True and d.get('name') == 'lx-harbor', d
-          assert d.get('version') == '1.0.1', d
+          assert d.get('version') == '1.0.2', d
           print('health ok:', d['name'], d['version'])
           PY
 

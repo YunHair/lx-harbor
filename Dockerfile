@@ -13,7 +13,6 @@ ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=7970 \
     DATA_DIR=/data \
-    LX_SOURCE_DIR=/data/sources \
     SUBSONIC_USER=trackferry \
     SUBSONIC_PASSWORD=trackferry \
     DEBUG_UI=1 \

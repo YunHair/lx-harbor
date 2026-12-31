@@ -74,7 +74,34 @@ function sendText(res, status, text) {
   res.end(body)
 }
 
+function ensureWritableDir(dir, label) {
+  try {
+    fs.mkdirSync(dir, { recursive: true })
+    fs.accessSync(dir, fs.constants.W_OK)
+  } catch (err) {
+    const uid = typeof process.getuid === 'function' ? process.getuid() : 1000
+    const gid = typeof process.getgid === 'function' ? process.getgid() : 1000
+    const code = (err && err.code) || (err && err.message) || 'EACCES'
+    const msg = [
+      `${label}不可写：${dir}（${code}）`,
+      `当前进程以 UID=${uid} GID=${gid} 运行（容器内默认为非 root 的 node 用户）。`,
+      `如果挂载的是宿主机目录，请先在宿主机把该目录交给这个用户：`,
+      `  sudo chown -R ${uid}:${gid} <宿主机上挂载到 ${DATA_DIR} 的目录>`,
+      `也可以改用 Docker 命名卷（首次创建会自动继承镜像内的属主）：`,
+      `  docker volume create lx-harbor-data && docker run ... -v lx-harbor-data:${DATA_DIR} ...`,
+      `或检查挂载路径是否存在、是否误加了只读选项。`,
+    ].join('\n')
+    const friendly = new Error(msg)
+    friendly.friendly = true
+    throw friendly
+  }
+}
+
 async function main() {
+  // 0) 先确认数据目录可写，避免以 EACCES 堆栈刷屏后反复重启
+  ensureWritableDir(DATA_DIR, '数据目录')
+  ensureWritableDir(SOURCE_DIR, '音源目录')
+
   // 3) 启动桥接运行时（落雪音源脚本 → Subsonic）
   const runtime = new LxRuntime({
     logger,
@@ -83,11 +110,6 @@ async function main() {
     initTimeoutMs: config.initTimeoutMs,
     bridgeBase: PUBLIC_BASE,
   })
-  try {
-    fs.mkdirSync(SOURCE_DIR, { recursive: true })
-  } catch (err) {
-    logger.warn(`无法创建音源目录 ${SOURCE_DIR}: ${err.message}`)
-  }
   const files = await discoverSourceFiles(config, logger)
   if (!files.length) {
     logger.warn(`尚未安装音源脚本。可在 Web 界面「一键全流程」自动采集并灌入，或把 .js 放进 ${SOURCE_DIR}`)
@@ -231,7 +253,19 @@ async function main() {
   server.requestTimeout = 0
 
   await new Promise((resolve, reject) => {
-    server.once('error', reject)
+    server.once('error', (err) => {
+      if (err && err.code === 'EADDRINUSE') {
+        const friendly = new Error(
+          `对外端口 ${PUBLIC_PORT} 已被占用（EADDRINUSE）。请停掉占用该端口的进程/容器，或改宿主机映射端口：\n` +
+            `  docker run：把 -p 7970:7970 改成 -p 7971:7970（容器内端口保持 7970）\n` +
+            `  docker compose：设置 HARBOR_PORT=7971 后重新 up -d`,
+        )
+        friendly.friendly = true
+        reject(friendly)
+        return
+      }
+      reject(err)
+    })
     server.listen(PUBLIC_PORT, PUBLIC_HOST, resolve)
   })
 
@@ -261,6 +295,10 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error('[lx-harbor] 启动失败:', err)
+  if (err && err.friendly) {
+    console.error(`[lx-harbor] 启动失败：\n${err.message}`)
+  } else {
+    console.error('[lx-harbor] 启动失败:', err)
+  }
   process.exit(1)
 })

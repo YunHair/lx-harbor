@@ -73,8 +73,8 @@ curl "http://127.0.0.1:7970/rest/ping.view?u=trackferry&p=你的密码&v=1.16.1&
 | --- | --- | --- |
 | `PORT` | `7970` | 对外唯一端口：Web 工作台、Subsonic 接口、调试台都在这个端口 |
 | `HOST` / `PUBLIC_HOST` | `0.0.0.0` | 监听地址 / 公开展示地址 |
-| `DATA_DIR` | 源码 `./data`；镜像 `/data` | 数据目录（配置、音源库、日志、脚本等） |
-| `LX_SOURCE_DIR` | `<DATA_DIR>/sources` | 桥接音源脚本目录（灌入落点） |
+| `DATA_DIR` | 源码 `./data`；镜像 `/data` | 数据目录（配置、音源库、脚本、账号等，**不含音频文件**）；用 `-v` 挂载，目录需对容器内 UID 1000 可写 |
+| `LX_SOURCE_DIR` | `<DATA_DIR>/sources` | 桥接音源脚本目录（默认跟随 `DATA_DIR`，一般不用单独设置） |
 | `LX_SOURCE_FILE` | 空 | 额外只读加载一个指定脚本 |
 | `SUBSONIC_USER` | `trackferry` | Subsonic 用户名（首次启动建账号后以账号文件为准） |
 | `SUBSONIC_PASSWORD` | `trackferry` | Subsonic 初始密码，**务必修改**；建账号后存为哈希 |
@@ -107,6 +107,13 @@ GitHub Token、仓库清单、采集与检测策略、代理/镜像、定时任�
 
 从原 `lx-subsonic-bridge` 迁移：把原 `sources/` 挂载为 `LX_SOURCE_DIR`（或复制到 `<DATA_DIR>/sources`），至少保留 `.lxbridge-ids.json` 与 `.lxbridge-account.json`；端口由 4533 改为 7970（可用 `PORT` 改回）；TrackFerry 地址改为 `http://<IP>:<PORT>`。
 
+## 常见问题
+
+- **启动报 `EACCES: permission denied, mkdir '/data/sources'`**：容器以非 root 的 `node` 用户（UID/GID 1000）运行，而挂载目录属主是 root。把宿主机挂载目录交给它：`sudo chown -R 1000:1000 <宿主机上挂载到 /data 的目录>`；如果是 Docker 命名卷：`docker run --rm -v lx-harbor-data:/data node:22-alpine chown -R 1000:1000 /data`（卷名按实际的改）。
+- **启动报 `Bind for 0.0.0.0:7970 failed: port is already allocated` 或 `EADDRINUSE`**：7970 已被别的容器/进程占用。用 `docker ps --filter publish=7970` 或 `ss -lntp | grep 7970` 找到并停掉，或改宿主机映射：compose 设 `HARBOR_PORT=7971`，`docker run` 改成 `-p 7971:7970`（容器内端口保持 7970）。
+- **会不会缓存或保存音乐？** 不会。播放时桥接取得上游直链后把音频流直接转发给客户端（边取边播），**磁盘不落任何音频文件**；只在内存中做直链（120 秒）、搜索、封面、歌词的短时缓存，重启即清空。`/data` 只存配置、音源脚本、账号与短 ID 等状态，不会随听歌变大；日志输出到 stdout，交给 Docker 日志轮转。
+- **想把数据放到别的目录**：`docker run -e DATA_DIR=/music -v /宿主机路径:/music ...` 即可，音源目录自动跟随为 `/music/sources`（镜像默认 `/data`）；同样需对容器内 UID 1000 可写。
+
 ## 重要提醒
 
 - **先改密码**：务必修改默认 `SUBSONIC_PASSWORD`；不要把 `.env`、`data/` 或含凭据的 `config.json` 提交到 Git。
@@ -120,8 +127,8 @@ GitHub Token、仓库清单、采集与检测策略、代理/镜像、定时任�
 
 ## 版本与镜像
 
-- 版本号采用三段式 `主.次.修订`，**逢十进一**：`1.0.1` → … → `1.0.9` → `1.1.0` → … → `1.9.9` → `2.0.0`。
-- 每次发布推送 GHCR 标签：`latest`、`1.0.1`、`1.0` 与 `sha-<短SHA>`（旧版本标签保留）：`ghcr.io/yunhair/lx-harbor`。
+- 版本号采用三段式 `主.次.修订`，**逢十进一**：`1.0.2` → … → `1.0.9` → `1.1.0` → … → `1.9.9` → `2.0.0`。
+- 每次发布推送 GHCR 标签：`latest`、`1.0.2`、`1.0` 与 `sha-<短SHA>`（旧版本标签保留）：`ghcr.io/yunhair/lx-harbor`。
 
 ## 测试
 

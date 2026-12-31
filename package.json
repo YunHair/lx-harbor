@@ -1,6 +1,6 @@
 {
   "name": "lx-harbor",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "音源港湾：自动从 GitHub 搜集洛雪音源脚本，沙箱真实取链验证，并批量灌入内置 Subsonic 兼容桥接服务，供 TrackFerry 等客户端使用",
   "private": true,
   "license": "GPL-3.0-or-later",
