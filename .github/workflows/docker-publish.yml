@@ -150,9 +150,10 @@ jobs:
           curl -fsS "$HOST/api/health" | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['ok'] and d['data']['app']=='lx-harbor' and d['data']['mode']=='unified', d; print('web/API ok:', d['data']['app'], d['data']['mode'])"
 
           # 调试台/控制接口必须要求认证
-          test "$(curl -s -o /dev/null -w '%{http_code}' "$HOST/debug")" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$HOST/debug")" = "302"  # /debug 兼容跳转到工作台左侧栏「Subsonic调试」
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$HOST/debug/api/account")" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' "$HOST/_lxharbor/v1/ping")" = "401"
-          test "$(curl -s -o /dev/null -w '%{http_code}' -u smoke:smoke-pass-123 "$HOST/debug")" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -u smoke:smoke-pass-123 "$HOST/debug/api/account")" = "200"
 
           # 通过控制接口上传测试脚本，验证桥接运行时即时装载
           python3 - <<'PY' > /tmp/harbor-upload.json
