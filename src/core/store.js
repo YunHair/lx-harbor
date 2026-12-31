@@ -350,7 +350,7 @@ class Store {
     if (this._migratePlatforms()) this.saveConfig()
     // lx-harbor：首次在统一服务内运行时，把内置 Subsonic 桥接设为默认灌入目标
     if (this._ensureHarborBuiltin()) this.saveConfig()
-    // 仓库清单迁移（v1.9.12）：首次启动把内置 38 个 + 旧附加仓库播种进统一 repos 清单
+    // 仓库清单迁移（v1.9.12）：首次启动把内置 35 个 + 旧附加仓库播种进统一 repos 清单
     if (this._ensureRepoList()) this.saveConfig()
   }
 

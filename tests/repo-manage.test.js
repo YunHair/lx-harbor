@@ -22,7 +22,7 @@ const put = (dir, obj) => fs.writeFileSync(path.join(dir, 'config.json'), JSON.s
 const d1 = tmp()
 put(d1, { customRepos: ['myuser/myrepo', 'https://github.com/Other/Custom.git'] })
 const s1 = new Store(d1)
-const EXPECT1 = DEFAULT_REPOS.length + 2 // 内置 38 + 两个迁移来的旧附加仓库
+const EXPECT1 = DEFAULT_REPOS.length + 2 // 内置 35 + 两个迁移来的旧附加仓库
 ck('首次启动把内置仓库播种进 repos', s1.config.repos.length === EXPECT1, 'got ' + s1.config.repos.length + ' expect ' + EXPECT1)
 ck('内置仓库标记为 builtin/origin=builtin 且默认启用',
   s1.config.repos.filter(r => r.origin === 'builtin').every(r => r.builtin === true && r.enabled === true))

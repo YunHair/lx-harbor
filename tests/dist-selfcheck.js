@@ -612,7 +612,7 @@ ck('镜像与遥测测试存在且被纳入 npm test',
   fs.existsSync(path.join(ROOT, 'tests/mirror-lifecycle.test.js')) )  // run-tests.js 目录扫描自动纳入
 
 // ---- v1.9.12：统一仓库清单（内置 / 附加 / 发现三类全部可禁用、可删除） ----
-// 此前：内置 38 个是硬编码常量（只读），搜索发现的仓库只临时并入本次爬取、爬完即弃，
+// 此前：内置 35 个是硬编码常量（只读），搜索发现的仓库只临时并入本次爬取、爬完即弃，
 // 用户都管不了。统一进 cfg.repos 后，三类仓库一视同仁可勾选禁用或删除，删错可恢复默认。
 console.log('\n== v1.9.12 统一仓库清单 ==')
 ck('store 提供仓库清单迁移', has(storeSrc9, /_ensureRepoList/))

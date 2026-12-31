@@ -817,7 +817,7 @@ function renderRepoList(repos, defaultRepos) {
   const all = (state.config.repos || [])
   const box = $('repoList')
   const cntEl = $('repoSearchCount')
-  if (!all.length) { box.innerHTML = '<p class="hint" style="margin:0">清单为空 —— 点「恢复默认仓库」恢复内置 38 个，或在上方输入框添加。</p>'; if (cntEl) cntEl.textContent = ''; renderBlockedRepos(); return }
+  if (!all.length) { box.innerHTML = '<p class="hint" style="margin:0">清单为空 —— 点「恢复默认仓库」恢复内置 35 个，或在上方输入框添加。</p>'; if (cntEl) cntEl.textContent = ''; renderBlockedRepos(); return }
   // v1.10.3：仓库清单关键字过滤（按仓库名 / owner / 网址 子串匹配，不区分大小写）
   const kw = String(state.repoFilter || '').trim().toLowerCase()
   const list = kw ? all.filter(r => String(r.repo || '').toLowerCase().includes(kw)) : all
@@ -3461,7 +3461,7 @@ $('btnManualUpdateRefresh').addEventListener('click', () => loadSources())
 $('btnAutoPipeline').addEventListener('click', async () => {
   if (state.busy) return toast('已有任务在运行，请等它结束或先取消', 'warn')
   const targets = batchImportTargets().map(p => p.name || p.url).join('、') || '内置 Subsonic 桥接'
-  if (!confirm('一键全流程将依次执行：\n\n① 增量爬取 GitHub 上已启用的仓库（内置 38 个种子，可去「采集源」调整）\n② 在沙箱里对新增/内容变化的音源做真实取链检测\n③ 把通过检测的音源批量灌入：' + targets + '\n\n首次运行会消耗 GitHub API 配额，检测需要数分钟；期间可在日志页查看进度。\n\n继续执行？')) return
+  if (!confirm('一键全流程将依次执行：\n\n① 增量爬取 GitHub 上已启用的仓库（内置 35 个种子，可去「采集源」调整）\n② 在沙箱里对新增/内容变化的音源做真实取链检测\n③ 把通过检测的音源批量灌入：' + targets + '\n\n首次运行会消耗 GitHub API 配额，检测需要数分钟；期间可在日志页查看进度。\n\n继续执行？')) return
   setBusy(true)
   $('progStep').textContent = '一键全流程：采集 GitHub 音源 → 沙箱取链检测 → 灌入…'
   try {

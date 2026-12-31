@@ -16,7 +16,7 @@
         <div class="brand-text">
           <div class="brand-title">音源港湾</div>
           <div class="brand-sub">lx-harbor · Subsonic 桥接版</div>
-          <div class="brand-sub">PC 版 v1.0.0</div>
+          <div class="brand-sub">PC 版 v1.0.1</div>
         </div>
         <span class="job-chip" id="jobChip" hidden title="当前有任务在运行；此时再点采集/检测/灌入会被拒绝并记入日志"></span>
     </div>
@@ -493,7 +493,7 @@
       <div class="card">
         <h3 class="card-title">GitHub 搜索发现</h3>
         <div class="field-row">
-          <label class="chk"><input type="checkbox" id="cfgSearchEnabled"><span><strong>开启关键词搜索发现</strong>：用下方关键词在 GitHub 搜索新仓库（按 stars 排序），作为内置 38 个种子之外的<strong>增量补充</strong>，自动收录新音源仓库（不替换种子，已收录的不会重复爬）</span></label>
+          <label class="chk"><input type="checkbox" id="cfgSearchEnabled"><span><strong>开启关键词搜索发现</strong>：用下方关键词在 GitHub 搜索新仓库（按 stars 排序），作为内置 35 个种子之外的<strong>增量补充</strong>，自动收录新音源仓库（不替换种子，已收录的不会重复爬）</span></label>
         </div>
         <div class="grid-form">
           <label class="field" style="grid-column:1 / -1"><span>搜索关键词（每行一个或逗号分隔）</span><textarea class="input" id="cfgSearchKeywords" rows="3" placeholder="lx 音源&#10;洛雪 音源&#10;lx-music 音源"></textarea></label>
@@ -525,7 +525,7 @@
 
       <div class="card">
         <h3 class="card-title">仓库清单（全部可管理）</h3>
-        <p class="hint">内置 38 个 + 你追加的 + 搜索发现的，<strong>全部可勾选「禁用」（本次不爬）或「删除」</strong>。删掉的内置仓库点「恢复默认仓库」即可找回。</p>
+        <p class="hint">内置 35 个 + 你追加的 + 搜索发现的，<strong>全部可勾选「禁用」（本次不爬）或「删除」</strong>。删掉的内置仓库点「恢复默认仓库」即可找回。</p>
         <div class="field-row">
           <label class="chk"><input type="checkbox" id="cfgCrawlLatestOnly"><span><strong>同组音源只保留最新版</strong>：文件名相同、只差结尾版本号的脚本归为一组（如 <code>xinghai-music-sourcev2.3.1.js … v2.3.17.js</code>），每组只收一个，旧版本不下载也不入库。判定时<strong>以页面表格标注的版本号与更新时间为准</strong>，其次看文件名里的版本号，最后用文件更新时间兜底；页面版本与文件名不一致时以页面为准（真站出现过文件名写 v2.3.17、实际是 v3.2.17）。一组内既分不出版本也分不出时间的，全部保留，交给内容指纹去重裁决。</span></label>
         </div>

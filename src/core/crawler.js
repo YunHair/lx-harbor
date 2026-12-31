@@ -54,7 +54,7 @@ const DEFAULT_REPOS = [
   // v1.7.0 新增：用户点名、经核实确有音源的两个仓库
   'oozzbb/LxMusicApi',                 // release 资产 LxMusicApi_1.0.0.0.zip（内含 App_Data/lx-music-source.js）
   'skxingyu/lx_music-',                // 仓库树内 4 个 zip（0912-update.zip 等），无散装 .js
-  // v1.7.5 新增：把 PC 端长期使用的 6 个「附加仓库」收敛进内置（合计 38 个），
+  // v1.7.5 新增：把 PC 端长期使用的 6 个「附加仓库」收敛进内置（合计 35 个），
   // 便携新装 / Docker 新装开箱即得同一份清单，无需再手动补录。
   'pdone/lx-music-source',
   'Huibq/keep-alive',
