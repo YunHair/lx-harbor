@@ -115,7 +115,8 @@ jobs:
           PY
 
           # Web 工作台与猎手内核（公开接口）
-          curl -fsS "$HOST/" | grep -q '音源港湾'
+          curl -fsS "$HOST/" -o /tmp/harbor-index.html
+          grep -q '音源港湾' /tmp/harbor-index.html
           curl -fsS "$HOST/api/health" | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['ok'] and d['data']['app']=='lx-harbor' and d['data']['mode']=='unified', d; print('web/API ok:', d['data']['app'], d['data']['mode'])"
 
           # 调试台/控制接口必须要求认证
