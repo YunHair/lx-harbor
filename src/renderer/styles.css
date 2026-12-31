@@ -996,6 +996,37 @@ details.blocked-details[open] > summary { margin-bottom: 4px; }
 /* 锚点跳转给手机顶栏留位置 */
 #view-settings [id], #view-subsonic [id], #view-collections [id] { scroll-margin-top: 16px; }
 
+/* ---------- 1.0.7 深度融合：自动化总览 / 跨页链接 / 内置账号说明 / 调试页联动 ---------- */
+.link-btn {
+  display: inline; padding: 0 2px; margin: 0; border: none; background: none;
+  color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.link-btn:hover { text-decoration: underline; }
+.set-links { margin: 6px 0 0; line-height: 1.9; }
+.auto-grid { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.auto-row {
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--bg);
+}
+.auto-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.auto-title { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text); }
+.auto-desc { font-size: 12px; line-height: 1.6; word-break: break-word; }
+.auto-row .btn { flex: 0 0 auto; white-space: nowrap; }
+#view-settings .acc-builtin-note {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px;
+  margin: 8px 0 12px; padding: 10px 12px; border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--line));
+  background: color-mix(in srgb, var(--accent) 8%, var(--card));
+  font-size: 12.5px; line-height: 1.7; color: var(--text);
+}
+#view-settings .acc-builtin-note[hidden] { display: none; }
+.sd-link-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 960px) {
+  .auto-row { flex-direction: column; align-items: stretch; gap: 8px; }
+  .auto-row .btn { align-self: flex-start; }
+}
+
 /* ================================================================
    响应式：平板 / 手机（<= 960px 切抽屉式侧栏）
    ================================================================ */

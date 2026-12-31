@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#14161c">
 <title>音源港湾 · lx-harbor</title>
-<link rel="stylesheet" href="styles.css?v=23">
+<link rel="stylesheet" href="styles.css?v=24">
 <script src="auth-bg.js?v=4"></script>
 </head>
 <body>
@@ -23,8 +23,8 @@
       <div class="brand-logo">港</div>
         <div class="brand-text">
           <div class="brand-title">音源港湾</div>
-          <div class="brand-sub">lx-harbor · Subsonic 桥接版</div>
-          <div class="brand-sub">PC 版 v1.0.6</div>
+          <div class="brand-sub">lx-harbor · 统一版</div>
+          <div class="brand-sub" id="brandVer">PC 版 v1.0.7</div>
         </div>
         <span class="job-chip" id="jobChip" hidden title="当前有任务在运行；此时再点采集/检测/灌入会被拒绝并记入日志"></span>
     </div>
@@ -170,8 +170,8 @@
     <section class="view" id="view-import">
       <header class="view-head">
         <div>
-          <h1>灌入 LX MUSIC 服务</h1>
-          <p class="sub">把库里检测通过的音源批量灌入服务平台，并自动启用</p>
+          <h1>灌入音源</h1>
+          <p class="sub">把库里检测通过的音源批量灌入灌入目标（默认内置在线音源，也支持 LX Server / Geelonn / Songloft / MusicSync 与外部 Subsonic），并自动启用</p>
           <p class="sub" id="importTargets">灌入目标：—</p>
         </div>
         <div class="head-actions">
@@ -472,9 +472,10 @@
           </div>
           <label class="field"><span>单仓库候选上限</span><input class="input" id="cfgMaxCand" type="number"></label>
           <label class="field"><span>并发数（1–16）</span><input class="input" id="cfgConc" type="number" min="1" max="16"></label>
-          <label class="field"><span>下载超时 (ms)</span><input class="input" id="cfgTmo" type="number"></label>
-          <label class="field"><span>取链超时 (ms)</span><input class="input" id="cfgLinkTmo" type="number"></label>
+          <label class="field"><span>下载超时（ms）</span><input class="input" id="cfgTmo" type="number"></label>
+          <label class="field"><span>检测取链超时（ms）</span><input class="input" id="cfgLinkTmo" type="number"></label>
         </div>
+        <div class="field-row"><span class="hint" style="width:auto">超时口径：这里的「下载超时 / 检测取链超时」只用于采集、检测与巡检（沙箱下载脚本、向音源脚本要一次播放链接）；TrackFerry 等客户端播放时的搜索/取链/初始化超时在「Subsonic设置 → 高级设置」里，两者互不影响。检测始终按酷我 / 酷狗 / QQ 音乐 / 网易云 / 咪咕五平台实测，不受在线音源「启用平台」的影响（后者只决定客户端能搜到、播到哪些平台）。</span></div>
         <div class="field-row"><span class="hint" id="mirrorTestResult" style="width:auto"></span></div>
         <div id="mirrorSpeedList" class="mirror-list" hidden></div>
         <div class="mirror-row">
@@ -645,6 +646,7 @@
         </div>
       </header>
       <nav class="set-nav" aria-label="设置分区">
+        <a href="#set-automation"><span class="sn-i">⏱</span>自动化总览</a>
         <a href="#set-accounts"><span class="sn-i">◈</span>服务平台账号</a>
         <a href="#set-auth"><span class="sn-i">⛨</span>访问账号</a>
         <a href="#set-import"><span class="sn-i">⇪</span>灌入规则</a>
@@ -652,6 +654,18 @@
         <a href="#set-data"><span class="sn-i">▤</span>数据与搬家</a>
         <span class="set-nav-note">改动后点右上角「保存」生效</span>
       </nav>
+
+      <div class="card set-card" id="set-automation">
+        <div class="set-head">
+          <span class="set-ico">⏱</span>
+          <div class="set-head-main">
+            <h3 class="card-title">自动化总览</h3>
+            <p class="set-desc">全产品的定时任务汇总：定时爬取 / 健康巡检 / AI 自动复检。开关只在各自卡片里保存一份，这里只读汇总并直达</p>
+          </div>
+        </div>
+        <div class="auto-grid" id="autoGrid"><p class="muted">读取中…</p></div>
+        <p class="hint" style="margin-top:8px">「定时爬取 → 爬完自动检测并灌入 → 在线音源服务对外可播」是一条完整的无人值守闭环；所有定时任务都需要本服务保持运行。AI 复检是旁路只读参考，不参与「能不能用」的判定。</p>
+      </div>
 
       <div class="card set-card" id="set-accounts">
         <div class="set-head">
@@ -661,11 +675,15 @@
             <p class="set-desc">配置推送与灌入目标：LX Server、Geelonn、Songloft、MusicSync 或 Subsonic 桥接</p>
           </div>
         </div>
-        <p class="hint" style="margin-top:0">可配置多个平台、多个账号（如自建 LX Server、Geelonn LX Server、Songloft 内 lxmusic 插件、MusicSync）。<b>同步 / 巡检 / 撤回 / 公共音源清理 / 已灌入列表只作用于「当前选中账号」；只有灌入可以多选</b>——在账号详情里勾「参与批量灌入」后，灌入会同时打进所有勾了的账号（同名音源会对比哪边可用平台更多，留多的那个）。灌入记录按平台分账号保存。点账号右侧「设为当前」即可切换。内置 Subsonic 桥接的对外账号、音质、平台与调试台请到左侧「Subsonic设置」页修改。</p>
+        <p class="hint" style="margin-top:0">可配置多个平台、多个账号（如自建 LX Server、Geelonn LX Server、Songloft 内 lxmusic 插件、MusicSync）。<b>同步 / 巡检 / 撤回 / 公共音源清理 / 已灌入列表只作用于「当前选中账号」；只有灌入可以多选</b>——在账号详情里勾「参与批量灌入」后，灌入会同时打进所有勾了的账号（同名音源会对比哪边可用平台更多，留多的那个）。灌入记录按平台分账号保存。点账号右侧「设为当前」即可切换。本服务内置的在线音源（Subsonic / OpenSubsonic）已默认配好为「内置在线音源」灌入目标、自动认证；给 TrackFerry 等客户端使用的对外账号、密码、最高音质与启用平台在 <button type="button" class="link-btn" data-goto="subsonic">Subsonic设置</button> 里统一管理，可在此继续选择 <button type="button" class="link-btn" data-goto="logs">运行日志</button> 与 <button type="button" class="link-btn" data-goto="subsonic-debug">Subsonic调试</button> 排查。</p>
         <div id="platformList" class="acct-list"></div>
         <button class="btn" id="btnAddAccount">+ 添加账号</button>
         <div class="card account-form" id="accountForm" hidden>
           <h4 class="card-title">账号详情</h4>
+          <div class="acc-builtin-note" id="accBuiltinNote" hidden>
+            <b>这是本服务内置的在线音源（Subsonic / OpenSubsonic）</b>：地址就是当前工作台地址，灌入走同机回环自动认证，无需在这里填写地址与账号密码。对外给 TrackFerry 等客户端使用的<b>用户名、密码、最高音质与启用平台</b>在「Subsonic设置」里统一管理。
+            <button type="button" class="btn sm" data-goto="subsonic">打开 Subsonic设置</button>
+          </div>
           <div class="grid-form">
             <label class="field"><span>平台类型</span>
               <select class="input" id="accType">
@@ -741,9 +759,10 @@
           <label class="chk"><input type="checkbox" id="cfgReplaceSame"><span>同名且无法判定是否同一音源时，<strong>自动替换服务端旧版</strong>（先删后传；关闭则改名并存上传）</span></label>
         </div>
         <div class="field-row">
-          <label class="chk"><input type="checkbox" id="cfgEnableAfter"><span>灌入后自动启用</span></label>
+          <label class="chk"><input type="checkbox" id="cfgEnableAfter"><span>灌入后自动启用<span class="muted">（默认值：新账号与未单独设置的账号跟随它；单个账号可在「服务平台账号 → 编辑」里单独勾选覆盖）</span></span></label>
           <label class="chk"><input type="checkbox" id="cfgSkipUnusable"><span>跳过本地检测未通过的音源</span></label>
         </div>
+        <p class="hint">「灌入后自动启用」有两层：这里是<b>全局默认</b>；单个账号在「服务平台账号 → 编辑」里可单独设置（不单独设置就跟随这里）。灌入目标默认是本服务内置的在线音源（在「服务平台账号」里可切换 / 追加 LX Server、Geelonn、Songloft、MusicSync 或外部 Subsonic 服务）。</p>
         <p class="hint">灌入时会拿<strong>本地这一份</strong>和<strong>服务端同名的那个</strong>按顺序比对，前 6 条是<strong>硬规则</strong>（不可配置，全部为了「不越换越差」），只有 6 条都判不出来时才轮到上面那个勾选项兜底：</p>
         <ol class="rules">
           <li><strong>同名同内容</strong> → 不重传，直接标记「已灌入」（能拿到脚本正文的平台按内容指纹比，拿不到才退回比字节长度）</li>
@@ -775,12 +794,11 @@
           <label class="chk"><input type="checkbox" id="cfgPatrolAutoDelete"><span>巡检连续失效达阈值<strong>自动删除音源</strong>（从服务端+本地一并移除；本地未灌入服务端的源只禁用不删）</span></label>
           <label class="field inline"><span>自动删除所需连续失效次数</span><input class="input" id="cfgPatrolDeleteAfter" type="number" min="1" max="20" step="1"></label>
           <label class="field inline"><span>自动禁用所需连续失效次数</span><input class="input" id="cfgPatrolDisableAfter" type="number" min="1" max="20" step="1"></label>
-          <label class="chk"><input type="checkbox" id="cfgAutoFollowUpdate"><span><strong>脚本更新信号追更</strong>（脚本取链响应里自带 updateMsg/updateUrl 时——即 lxserver 显示「有新版本啦」的那类提示——自动拉取新版脚本入库，走混淆闸门/检测/同名裁决全套；内容已在库则跳过）</span></label>
-          <label class="field inline"><span>追更策略</span>
+          <label class="chk"><input type="checkbox" id="cfgAutoFollowUpdate"><span><strong>脚本更新信号追更（总开关）</strong>（脚本取链响应里自带 updateMsg/updateUrl 时——即 lxserver 显示「有新版本啦」的那类提示——自动拉取新版脚本入库，走混淆闸门/检测/同名裁决全套；内容已在库则跳过。不勾选即完全不追更，右边「追更范围」只在勾选后生效）</span></label>
+          <label class="field inline"><span>追更范围</span>
             <select class="input" id="cfgAutoFollowPolicy">
-              <option value="all">全部（现状）</option>
+              <option value="all">全部更新（现状）</option>
               <option value="substantive">仅实质更新（按更新说明自动过滤纯催更、群号验证码、广告引流，只追写明修复或新功能的版本）</option>
-              <option value="off">关闭</option>
             </select>
           </label>
           <label class="chk"><input type="checkbox" id="cfgAutoDeepDuels"><span><strong>同名并存自动深检</strong>（检测收尾发现同名并存组（≥2 条非废弃同名、组内有深检不完整者）时，自动跑 full 深检把 quick 证据升级成完整证据，让去重裁决收敛——同名条目不再长期并存；预算单条 20s / 整轮 3 分钟 / 上限 20 条）</span></label>
@@ -864,25 +882,30 @@
     <!-- ===== Subsonic设置 ===== -->
     <section class="view" id="view-subsonic">
       <header class="view-head">
-        <div><h1>Subsonic设置</h1><p class="sub">TrackFerry 等客户端的在线音源：账号密码、最高音质、启用平台、超时/缓存、日志、网易云 Cookie 与 /health</p></div>
+        <div><h1>Subsonic设置</h1><p class="sub">在线音源服务（Subsonic / OpenSubsonic）：对外账号、最高音质、启用平台、超时/缓存、日志、网易云 Cookie 与 /health</p></div>
+        <div class="head-actions">
+          <button class="btn primary" id="btnBridgeSaveAll" type="button" title="一次保存本页改过的账号、音质/平台与高级设置，立即生效">保存并生效</button>
+        </div>
       </header>
       <nav class="set-nav" aria-label="Subsonic 设置分区">
         <a href="#bridge-account"><span class="sn-i">♪</span>账号与连接</a>
         <a href="#bridge-quality"><span class="sn-i">◈</span>音质与启用平台</a>
         <a href="#bridge-health"><span class="sn-i">♻</span>健康检查与缓存</a>
         <a href="#bridgeAdvanced"><span class="sn-i">⚙</span>高级设置</a>
+        <span class="set-nav-note">改动后点右上角「保存并生效」；改完立即应用，无需重启</span>
       </nav>
 
-      <!-- 内置 Subsonic 桥接（原 lx-subsonic-bridge，统一版专用；非统一版自动隐藏） -->
+      <!-- 在线音源服务（内置 Subsonic 桥接，统一版专用；非统一版自动隐藏） -->
       <div class="card set-card" id="bridgeCard" hidden>
         <div class="set-head">
           <span class="set-ico">♪</span>
           <div class="set-head-main">
-            <h3 class="card-title">内置 Subsonic 桥接（TrackFerry 等客户端在线音源）<span class="data-block-sub">统一版</span></h3>
+            <h3 class="card-title">在线音源服务（TrackFerry 等客户端）<span class="data-block-sub">内置 · 随本服务启动</span></h3>
             <p class="set-desc">音源灌入后直接经 /rest 对外提供 Subsonic / OpenSubsonic 接口，改动立即生效并写入数据目录</p>
           </div>
         </div>
-        <p class="hint" style="margin-top:0">这就是原 lx-subsonic-bridge 的全部能力，已并入本服务：音源灌入后直接经 <code>/rest</code> 对外提供 Subsonic / OpenSubsonic 接口，TrackFerry 等客户端填下面的服务器地址和账号即可。账号、音质、启用平台、超时/缓存、日志级别与网易云 Cookie 都在这里设置（不再需要改环境变量），改完立即生效并写入数据目录，重启后保持。</p>
+        <p class="hint" style="margin-top:0">本服务自带 Subsonic / OpenSubsonic 在线音源：客户端搜索走已加载的音源脚本，取到播放链接后把音频流直接转发给客户端（磁盘不保存音频）。<b>音源从「音源库」采集、检测并灌入后自动出现在这里</b>，无需再单独部署或手动上传脚本。对外账号、最高音质、启用平台、超时/缓存、日志级别与网易云 Cookie 都在这里统一设置（也可用环境变量提供默认值，界面保存值优先），改完立即生效，重启后保持。</p>
+        <p class="hint set-links">关联页面：<button type="button" class="link-btn" data-goto="library">音源库（采集 / 检测）</button>·<button type="button" class="link-btn" data-goto="installed">已灌入音源</button>·<button type="button" class="link-btn" data-goto="subsonic-debug">Subsonic调试</button>·<button type="button" class="link-btn" data-goto="logs">运行日志</button></p>
         <h4 class="set-sec" id="bridge-account">账号与连接</h4>
         <div class="grid-form">
           <label class="field"><span>服务器地址（客户端填这个）</span>
@@ -896,10 +919,7 @@
             <span class="pwd-wrap"><input class="input" id="bridgeNewPwd" type="password" placeholder="留空不修改" autocomplete="new-password"><button type="button" class="pwd-eye" id="bridgePwdEye" title="显示密码">👁</button></span>
           </label>
         </div>
-        <div class="row-form" style="margin-top:12px">
-          <button class="btn primary" id="btnBridgeSaveAccount">保存账号</button>
-          <span class="muted" id="bridgeAccountInfo"></span>
-        </div>
+        <p class="hint" id="bridgeAccountInfo" style="margin-top:10px">当前账号：读取中…</p>
         <p class="hint" id="bridgeDefaultWarn" hidden style="color:var(--warn)"><strong>仍在用默认密码 trackferry</strong>：建议改成强密码，保存后记得同步更新 TrackFerry 里已配置的音源账号密码。</p>
 
         <h4 class="set-sec" id="bridge-quality">音质与启用平台</h4>
@@ -924,10 +944,10 @@
           <span class="hint" id="bridgePlatformHint"></span>
         </div>
         <div class="row-form" style="margin-top:8px">
-          <button class="btn" id="btnBridgeSaveSettings">保存桥接设置</button>
           <span class="muted" id="bridgeHealthInfo"></span>
+          <button class="btn sm ghost" type="button" data-goto="subsonic-debug">打开 Subsonic调试</button>
         </div>
-        <p class="hint">最高音质决定客户端请求无损（format=flac / raw）或超过 320k 时向音源脚本要到的上限；客户端明确请求 128k / 320k 时仍按其要求返回。启用平台决定搜索与取链只走哪些平台（取消勾选某个平台后，它的歌不会再被搜到或播放）；某项平台暂时没脚本支持时勾了也不会生效，导入支持它的脚本后自动启用。改动立即生效。</p>
+        <p class="hint">最高音质决定客户端请求无损（format=flac / raw）或超过 320k 时向音源脚本要到的上限；客户端明确请求 128k / 320k 时仍按其要求返回（检测阶段评估脚本五平台真实能力，与此上限无关）。启用平台决定客户端搜索与播放走哪些平台（取消勾选某个平台后，它的歌不会再被搜到或播放）；某项平台暂时没脚本支持时勾了也不会生效，导入支持它的脚本后自动启用。<b>启用平台只影响在线搜索 / 播放</b>——「音源库」的采集、检测与灌入始终覆盖酷我 / 酷狗 / QQ 音乐 / 网易云 / 咪咕五平台，这样以后勾回某个平台就能直接播放。</p>
 
         <h4 class="set-sec" id="bridge-health">健康检查与缓存</h4>
         <div class="row-form">
@@ -936,18 +956,18 @@
           <a class="btn" id="linkBridgeHealth" href="/health" target="_blank" rel="noopener">查看 /health（JSON）</a>
         </div>
         <pre id="bridgeHealthBox" class="hint" style="margin:8px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;max-height:220px;overflow:auto;white-space:pre-wrap;font-family:ui-monospace,Consolas,monospace;font-size:12px">正在读取桥接状态…</pre>
-        <p class="hint" style="margin-top:6px">搜索测试、播放器、Subsonic API 控制台与运行日志已整合进左侧栏「Subsonic调试」，无需再单独打开 <code>/debug</code> 页面；<code>/debug</code> 现在只会跳转到「Subsonic调试」。</p>
+        <p class="hint" style="margin-top:6px">搜索测试、播放器、Subsonic API 控制台与逐请求日志在左侧「Subsonic调试」；本服务的业务日志（启动、账号 / 设置变更、音源增删等）也会以「在线音源」模块汇入左侧「日志」页，一个入口看全链路。旧链接 <code>/debug</code> 会自动跳转到「Subsonic调试」。</p>
 
         <details class="data-more set-advanced" id="bridgeAdvanced">
           <summary>高级设置（超时、缓存、日志级别、网易云 Cookie）</summary>
           <h4 class="set-sec">超时、缓存、日志与网易云 Cookie</h4>
           <div class="grid-form" style="margin-top:8px">
-            <label class="field"><span>搜索总预算 (ms，SEARCH_TIMEOUT_MS)</span><input class="input" id="bridgeSearchTimeout" type="number" min="800" max="15000" step="100"></label>
-            <label class="field"><span>单平台搜索超时 (ms，REQUEST_TIMEOUT_MS)</span><input class="input" id="bridgeRequestTimeout" type="number" min="1000" max="30000" step="100"></label>
-            <label class="field"><span>取链超时 (ms，RESOLVE_TIMEOUT_MS)</span><input class="input" id="bridgeResolveTimeout" type="number" min="500" max="15000" step="100"></label>
-            <label class="field"><span>脚本初始化超时 (ms，LX_INIT_TIMEOUT_MS)</span><input class="input" id="bridgeInitTimeout" type="number" min="1000" max="60000" step="500"></label>
-            <label class="field"><span>直链缓存 (秒，URL_CACHE_TTL_MS)</span><input class="input" id="bridgeUrlCacheTtl" type="number" min="5" max="3600" step="5"></label>
-            <label class="field"><span>搜索缓存 (秒，SEARCH_CACHE_TTL_MS)</span><input class="input" id="bridgeSearchCacheTtl" type="number" min="10" max="3600" step="10"></label>
+            <label class="field"><span>搜索总预算（客户端搜索等待上限，ms · SEARCH_TIMEOUT_MS）</span><input class="input" id="bridgeSearchTimeout" type="number" min="800" max="15000" step="100"></label>
+            <label class="field"><span>单平台搜索超时（ms · REQUEST_TIMEOUT_MS）</span><input class="input" id="bridgeRequestTimeout" type="number" min="1000" max="30000" step="100"></label>
+            <label class="field"><span>播放取链超时（单脚本取链等待上限，ms · RESOLVE_TIMEOUT_MS）</span><input class="input" id="bridgeResolveTimeout" type="number" min="500" max="15000" step="100"></label>
+            <label class="field"><span>脚本初始化超时（ms · LX_INIT_TIMEOUT_MS）</span><input class="input" id="bridgeInitTimeout" type="number" min="1000" max="60000" step="500"></label>
+            <label class="field"><span>直链缓存（秒 · URL_CACHE_TTL_MS）</span><input class="input" id="bridgeUrlCacheTtl" type="number" min="5" max="3600" step="5"></label>
+            <label class="field"><span>搜索缓存（秒 · SEARCH_CACHE_TTL_MS）</span><input class="input" id="bridgeSearchCacheTtl" type="number" min="10" max="3600" step="10"></label>
             <label class="field"><span>日志级别（LOG_LEVEL）</span>
               <select class="input" id="bridgeLogLevel">
                 <option value="debug">debug（排查问题用，日志最详细）</option>
@@ -961,11 +981,7 @@
             </label>
           </div>
           <label class="chk"><input type="checkbox" id="bridgeClearNetease"><span>清除已保存的网易云 Cookie</span></label>
-          <div class="row-form">
-            <button class="btn" id="btnBridgeSaveAdvanced" type="button">保存高级设置</button>
-            <span class="muted" id="bridgeAdvancedInfo"></span>
-          </div>
-          <p class="hint">搜索总预算建议保持默认 3500ms（TrackFerry 等待上限约 4.2 秒，调大能搜得更全但可能超时无结果）；取链超时＝单个脚本取一次播放链接的等待上限；直链/搜索缓存只存在内存里，重启即清空，不会写入磁盘。日志级别改完立即生效，调到 debug 会多记接口访问明细（排查完记得调回 info）。全部设置保存在 <code>sources/.lxbridge-settings.json</code>，优先于环境变量，重启后保持。</p>
+          <p class="hint">这些超时与缓存只作用于<b>在线音源服务</b>（客户端搜索 / 取链 / 播放），和「采集源」「音源猎手设置」里采集、检测、灌入用的超时互不影响。搜索总预算建议保持默认 3500ms（TrackFerry 等待上限约 4.2 秒，调大能搜得更全但可能超时无结果）；直链 / 搜索缓存只存在内存里，重启即清空，不会写入磁盘。日志级别改完立即生效，调到 debug 会多记接口逐请求明细（可在「Subsonic调试」页看，也会汇入「日志」页的「在线音源」模块；排查完记得调回 info）。全部设置保存在 <code>sources/.lxbridge-settings.json</code>，优先于环境变量，重启后保持。</p>
         </details>
       </div>
     </section>
@@ -1007,11 +1023,18 @@
             <div id="sdMoreRow" class="sd-more-row"></div>
           </div>
 
-          <div class="card">
-            <h3 class="card-title">音源脚本管理</h3>
+          <div class="card" id="sd-scripts">
+            <div class="sd-card-head">
+              <h3 class="card-title">在线音源脚本</h3>
+              <div class="sd-link-actions">
+                <button type="button" class="btn btn-sm ghost" data-goto="installed">到「已灌入」页管理</button>
+                <button type="button" class="btn btn-sm ghost" data-goto="library">到「音源库」</button>
+              </div>
+            </div>
+            <p class="hint" style="margin-top:0">这里列出经 <code>/rest</code> 对外提供服务的脚本文件，与「已灌入」页是同一批：通过「音源库 → 采集 → 检测 → 灌入」加入的脚本会自动出现在这里（启用 / 停用 / 删除 / 平台开关建议在「已灌入」页完成，那里会同步记录灌入状态）。在下方手动添加的脚本直接生效、不经过采集与沙箱检测，也不会进入音源库。</p>
             <div class="sd-script-list" id="sdScriptList"></div>
             <details class="data-more" style="margin-top:12px">
-              <summary>添加音源脚本（上传 JS / 粘贴内容 / 链接）</summary>
+              <summary>手动添加音源脚本（上传 JS / 粘贴内容 / 链接；直接生效，不经检测）</summary>
               <div class="seg" id="sdSourceTabs" style="margin-top:10px">
                 <button type="button" class="seg-btn active" data-source-tab="file">上传 JS 文件</button>
                 <button type="button" class="seg-btn" data-source-tab="paste">粘贴 JS 内容</button>
@@ -1079,8 +1102,11 @@
 
           <div class="card">
             <div class="sd-card-head">
-              <h3 class="card-title">运行日志</h3>
-              <label class="chk"><input type="checkbox" id="sdLogsAuto" checked><span>自动刷新</span></label>
+              <h3 class="card-title">运行日志<span class="data-block-sub">在线音源逐请求明细</span></h3>
+              <div class="sd-link-actions">
+                <label class="chk"><input type="checkbox" id="sdLogsAuto" checked><span>自动刷新</span></label>
+                <button type="button" class="btn btn-sm ghost" data-goto="logs" title="业务日志会以「在线音源」模块汇入工作台日志页，与采集 / 检测 / 灌入日志同页查看">在「日志」页看全部</button>
+              </div>
             </div>
             <div class="sd-log-tools">
               <select class="input" id="sdLogsLevel" title="日志级别" style="max-width:160px">
@@ -1229,8 +1255,8 @@
 <div class="toast" id="toast" hidden></div>
 <script src="sorters.js?v=30"></script>
 <script src="sourceLabel.js?v=1"></script>
-<script src="web-bridge.js?v=64"></script>
-<script src="app.js?v=109"></script>
+<script src="web-bridge.js?v=65"></script>
+<script src="app.js?v=110"></script>
 <script src="subsonic-debug.js?v=1"></script>
 </body>
 </html>

@@ -22,9 +22,10 @@ function localFormatter(timeZone) {
 export function createLogger(level = 'info', timeZone = 'Asia/Shanghai') {
   let threshold = LEVELS[level] ?? LEVELS.info
   const entries = []
+  const sinks = []
   const formatLocal = localFormatter(timeZone)
 
-  const write = (name, args) => {
+  const write = (name, args, meta) => {
     if (LEVELS[name] < threshold) return
     const message = args
       .map((v) => {
@@ -40,8 +41,19 @@ export function createLogger(level = 'info', timeZone = 'Asia/Shanghai') {
       .slice(0, 4000)
     const now = new Date()
     const stamp = formatLocal(now)
-    entries.push({ time: now.toISOString(), local: stamp, level: name, message })
+    const entry = { time: now.toISOString(), local: stamp, level: name, message }
+    if (meta && meta.access) entry.access = true
+    entries.push(entry)
     if (entries.length > MAX_ENTRIES) entries.splice(0, entries.length - MAX_ENTRIES)
+    if (sinks.length) {
+      for (const sink of sinks) {
+        try {
+          sink(entry)
+        } catch {
+          /* 单个日志汇聚出口异常不影响主流程 */
+        }
+      }
+    }
     const out = name === 'error' || name === 'warn' ? console.error : console.log
     out(`[${stamp}] [${name}] ${message}`)
   }
@@ -51,6 +63,18 @@ export function createLogger(level = 'info', timeZone = 'Asia/Shanghai') {
     info: (...args) => write('info', args),
     warn: (...args) => write('warn', args),
     error: (...args) => write('error', args),
+    // 接口访问日志（/rest/* 逐接口记录）：与业务日志同源落盘，但在对外汇聚出口带 access 标记，
+    // 工作台「日志」页据此跳过逐请求刷屏（逐请求明细仍在「Subsonic调试」页查看）。
+    access: (name, ...args) => write(name, args, { access: true }),
+    // 日志汇聚出口：统一版把在线音源服务的业务日志汇入工作台「日志」页，一个入口看全链路
+    addSink(fn) {
+      if (typeof fn !== 'function') return () => {}
+      sinks.push(fn)
+      return () => {
+        const i = sinks.indexOf(fn)
+        if (i >= 0) sinks.splice(i, 1)
+      }
+    },
     getEntries(limit = 200) {
       const n = Math.max(1, Math.min(Number(limit) || 200, MAX_ENTRIES))
       return entries.slice(-n)

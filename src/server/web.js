@@ -1597,4 +1597,4 @@ server.listen(PORT, process.env.BIND_HOST || '0.0.0.0', () => {
 
 // 统一入口（server.mjs）在进程内引用本模块，用于等待随机回环端口就绪与优雅关闭；
 // isAuthed 供桥接调试台复用工作台登录会话（同一个浏览器已登录工作台即可打开 /debug）。
-module.exports = { server, isAuthed: (req) => !!currentUser(req) }
+module.exports = { server, isAuthed: (req) => !!currentUser(req), pushLog }

@@ -58,6 +58,8 @@ const state = {
   // 已灌入列表多选删除（v1.8.0）：勾选池装的是服务端音源 id
   insSel: new Set(),
   config: null,
+  // AI 复检配置快照（「自动化总览」只读展示用；由 /api/ai-review/config 刷新，可为 null 时退回 config.aiReview）
+  aiCfg: null,
   // 当前账号推送服务端的连通结果（testConn 写）：null=还没测过，true/false=已测。
   // 断线时「已灌入」统计卡与音源库显示的都是本地数据，要给出可见提示，别让人当成实时状态。
   connOk: null,
@@ -608,6 +610,7 @@ document.querySelectorAll('.nav-item').forEach(btn => {
     document.querySelectorAll('.view').forEach(v => v.classList.remove('active'))
     $('view-' + btn.dataset.view).classList.add('active')
     if (btn.dataset.view === 'installed') refreshInstalled()
+    if (btn.dataset.view === 'settings') { renderAutomationOverview(); refreshAutomationAi() }
     if (btn.dataset.view === 'subsonic') { loadBridgeCard(); refreshBridgeHealth() }
     if (btn.dataset.view === 'subsonic-debug' && typeof window.__sdEnter === 'function') window.__sdEnter()
     if (btn.dataset.view === 'quarantine') renderQuarantine()
@@ -625,6 +628,99 @@ $('themeBtn').addEventListener('click', () => {
   document.documentElement.dataset.theme = next
   localStorage.setItem('lxh-theme', next)
 })
+
+// ---------------- 跨页联动（1.0.7）：任何带 data-goto="<视图名>" 的按钮 / 链接直接切到对应左侧栏目 ----------------
+// 可再带 data-anchor="<元素 id>" 在切换后滚动到那一块（目标是折叠面板时自动展开）。
+// 各设置页之间因此互相直达：账号 ↔ Subsonic设置 ↔ 调试 ↔ 日志，不再需要用户自己在侧栏里找。
+document.addEventListener('click', (e) => {
+  const target = e.target && e.target.closest ? e.target.closest('[data-goto]') : null
+  if (!target) return
+  e.preventDefault()
+  const view = String(target.dataset.goto || '').replace(/[^a-z0-9_-]/gi, '')
+  if (!view) return
+  const nav = document.querySelector('.nav-item[data-view="' + view + '"]')
+  if (!nav) return
+  if (!nav.classList.contains('active')) nav.click()
+  const anchor = String(target.dataset.anchor || '').replace(/[^a-z0-9_-]/gi, '')
+  if (anchor) {
+    setTimeout(() => {
+      const el = document.getElementById(anchor)
+      if (!el) return
+      if (el.tagName === 'DETAILS') el.open = true
+      const det = el.closest ? el.closest('details') : null
+      if (det && el !== det) det.open = true
+      try { el.scrollIntoView({ behavior: 'smooth', block: 'start' }) } catch (err) { el.scrollIntoView() }
+    }, 80)
+  }
+})
+
+// ---------------- 自动化总览（音源猎手设置顶部，1.0.7） ----------------
+// 只读汇总全产品的三处定时任务（定时爬取 / 健康巡检 / AI 自动复检），开关仍只在各自卡片里保存一份，
+// 这里不重复存状态，只负责「一眼看清哪些开着」+ 一键直达对应设置。
+async function refreshAutomationAi() {
+  try {
+    if (typeof api !== 'undefined' && api && typeof api.aiConfigGet === 'function') {
+      const r = await api.aiConfigGet()
+      // /api/ai-review/config 返回 { config }；桌面端若直接给配置本身也兼容
+      const cfg = r && r.ok ? (((r.data && r.data.config) || (r.data && r.data.aiReview)) || (r.data && r.data.enabled !== undefined ? r.data : null)) : null
+      if (cfg && typeof cfg === 'object') { state.aiCfg = cfg; renderAutomationOverview() }
+    }
+  } catch (e) { /* 读不到就退回 config 里的 aiReview */ }
+}
+function renderAutomationOverview() {
+  const box = $('autoGrid')
+  if (!box) return
+  const c = state.config || {}
+  const ai = state.aiCfg || c.aiReview || {}
+  const fmtTs = (t) => (t ? new Date(t).toLocaleString() : '从未')
+  const crawlOn = !!c.crawlScheduleEnabled
+  const patrolOn = !!c.patrolEnabled
+  const aiOn = !!(ai.enabled && ai.autoEnabled)
+  const rows = [
+    {
+      key: 'crawl',
+      title: '定时爬取',
+      on: crawlOn,
+      desc: crawlOn
+        ? `每 ${c.crawlIntervalHours || 24} 小时增量爬取${c.crawlAutoImport ? ' → 检测新增 / 变化 → 自动灌入灌入目标（全自动闭环）' : '（未开启「爬取结束后自动灌入」，只采集不自动灌入）'} · 上次爬取：${fmtTs(state.lastCrawl)}`
+        : `未开启 · 上次爬取：${fmtTs(state.lastCrawl)}（手动采集与「一键全流程」仍可随时使用）`,
+      goto: 'collections',
+      anchor: 'col-schedule',
+      action: '去「采集源 → 定时爬取」',
+    },
+    {
+      key: 'patrol',
+      title: '健康巡检',
+      on: patrolOn,
+      desc: patrolOn
+        ? `每 ${c.patrolIntervalHours || 12} 小时重测已灌入音源${c.patrolAutoDelete ? `，连续失效 ${c.patrolDeleteAfter || 3} 次自动删除` : (c.patrolAutoDisable !== false ? `，连续失效 ${c.patrolDisableAfter || 2} 次自动禁用` : '，失效仅提示不自动处置')} · 失败后退避 ${c.patrolRetryMinutes || 15} 分钟 · 上次巡检：${fmtTs(state.patrol && state.patrol.lastRun)}`
+        : `未开启 · 上次巡检：${fmtTs(state.patrol && state.patrol.lastRun)}（「已灌入」页可随时手动巡检）`,
+      goto: 'settings',
+      anchor: 'set-patrol',
+      action: '去「健康巡检」',
+    },
+    {
+      key: 'ai',
+      title: 'AI 自动复检',
+      on: aiOn,
+      desc: !ai.enabled
+        ? 'AI 总开关未开启（旁路只读参考，不参与「能不能用」的判定，默认关）'
+        : (ai.autoEnabled
+          ? `每 ${ai.autoIntervalHours || 24} 小时只读复检一次，单轮最多 ${ai.autoMaxItems || 20} 条${ai.shadowEval ? ' · 影子模式（只记日志不执行）' : ''}`
+          : 'AI 总开关已开，但自动挡未开（不影响手动复检）'),
+      goto: 'ai-review',
+      anchor: '',
+      action: '去「AI 复检」',
+    },
+  ]
+  box.innerHTML = rows.map((r) => `<div class="auto-row" data-auto="${esc(r.key)}">
+      <div class="auto-main">
+        <div class="auto-title">${esc(r.title)}<span class="badge ${r.on ? 'ok' : 'gray'}">${r.on ? '已开启' : '未开启'}</span></div>
+        <div class="auto-desc muted">${esc(r.desc)}</div>
+      </div>
+      <button type="button" class="btn sm ghost" data-goto="${esc(r.goto)}" data-anchor="${esc(r.anchor || '')}">${esc(r.action)}</button>
+    </div>`).join('')
+}
 ;(function initTheme() {
   const t = localStorage.getItem('lxh-theme')
   if (t) document.documentElement.dataset.theme = t
@@ -676,8 +772,10 @@ async function loadConfig() {
   $('cfgPatrolDisableAfter').value = c.patrolDisableAfter || 2
   $('cfgAutoTrustObf').checked = c.autoTrustCleanObf !== false
   $('cfgAutoDeepDuels').checked = c.autoDeepPendingDuels !== false
-  $('cfgAutoFollowUpdate').checked = c.autoFollowScriptUpdate !== false
-  $('cfgAutoFollowPolicy').value = ['all', 'substantive', 'off'].indexOf(c.autoFollowPolicy) !== -1 ? c.autoFollowPolicy : 'all'
+  // 追更只有一个总开关（cfgAutoFollowUpdate）：旧配置用 autoFollowPolicy='off' 表示关闭时折算为未勾选，
+  // 避免「总开关」和「范围=关闭」两个控件重复表达同一件事。
+  $('cfgAutoFollowUpdate').checked = c.autoFollowScriptUpdate !== false && c.autoFollowPolicy !== 'off'
+  $('cfgAutoFollowPolicy').value = c.autoFollowPolicy === 'substantive' ? 'substantive' : 'all'
   $('cfgTrustedObfDomains').value = (c.trustedObfDomains || []).join(', ')
   $('cfgCrawlOn').checked = !!c.crawlScheduleEnabled
   $('cfgCrawlAutoImport').checked = !!c.crawlAutoImport
@@ -698,6 +796,7 @@ async function loadConfig() {
   $('cfgSearchMinStars').value = c.searchMinStars || 0
   $('cfgSearchVerify').checked = c.searchVerify !== false
   renderInstalledAccountInfo()
+  renderAutomationOverview()
   testConn()
   refreshProxyHealth()
   loadBridgeCard()
@@ -756,7 +855,7 @@ async function saveAllCfg() {
     autoTrustCleanObf: $('cfgAutoTrustObf').checked,
     autoDeepPendingDuels: $('cfgAutoDeepDuels').checked,
     autoFollowScriptUpdate: $('cfgAutoFollowUpdate').checked,
-    autoFollowPolicy: ['all', 'substantive', 'off'].indexOf($('cfgAutoFollowPolicy').value) !== -1 ? $('cfgAutoFollowPolicy').value : 'all',
+    autoFollowPolicy: $('cfgAutoFollowPolicy').value === 'substantive' ? 'substantive' : 'all',
     trustedObfDomains: $('cfgTrustedObfDomains').value.split(/[,\uff0c\s]+/).map(x => x.trim()).filter(Boolean),
     crawlScheduleEnabled: $('cfgCrawlOn').checked,
     crawlAutoImport: $('cfgCrawlAutoImport').checked,
@@ -783,6 +882,7 @@ async function saveAllCfg() {
   renderHubList(state.config.hubs)
   renderExternalList(state.config.externalSources)
   renderInstalledAccountInfo()
+  renderAutomationOverview()
   // 保存时把两处「看起来对、实际不会触发」的组合说明白，别让用户以为设好了却没动静：
   //  ① 自动灌入是从属于定时爬取的（没开定时爬取就不会有「爬取结束」这个时机）；
   //  ② 一个「参与批量灌入」都没勾时，自动灌入会回退到当前选中账号（这本身合理，但要说清）。
@@ -800,8 +900,8 @@ $('btnSaveCfg2').addEventListener('click', saveAllCfg)
 
 $('btnTestConn').addEventListener('click', () => testConn(true))
 
-// ---------------- 内置 Subsonic 桥接（左侧「Subsonic设置」页，1.0.4 起；1.0.5 扩展启用平台/超时/缓存/日志级别/网易云 Cookie/清空缓存） ----------------
-// 原 lx-subsonic-bridge 已并入本服务：账号/密码/最高音质/调试台开关都在这里设置，
+// ---------------- 内置在线音源服务（左侧「Subsonic设置」页，1.0.4 起；1.0.5 扩展启用平台/超时/缓存/日志级别/网易云 Cookie/清空缓存；1.0.7 起统一保存） ----------------
+// 在线音源服务随本服务一起启动：对外账号/密码/最高音质/启用平台/超时/缓存/日志都在这里统一设置，
 // /debug 与 /health 两个桥接页面也直接内嵌/跳转。数据来自 /api/bridge/info，
 // 非统一版（桌面版或单独运行猎手内核）该接口返回 embedded:false，本卡片保持隐藏。
 function bridgeFmtUptime(sec) {
@@ -919,57 +1019,79 @@ async function loadBridgeCard() {
     ev.preventDefault()
     pwd.type = pwd.type === 'password' ? 'text' : 'password'
   })
-  $('btnBridgeSaveAccount').addEventListener('click', async () => {
-    const user = $('bridgeUser').value.trim()
-    const newPassword = $('bridgeNewPwd').value
-    if (!user && !newPassword) return toast('请填写用户名或新密码', 'warn')
-    if (newPassword && newPassword.length < 6) return toast('新密码至少 6 位', 'warn')
-    if (!api || typeof api.bridgeSetAccount !== 'function') return toast('当前版本不支持在此修改', 'err')
-    const r = await api.bridgeSetAccount(user, newPassword)
-    if (!r || !r.ok) return toast('保存失败：' + ((r && r.error) || '未知错误'), 'err')
-    await loadBridgeCard()
-    toast(`内置 Subsonic 账号已保存（用户名 ${(r.data && r.data.account && r.data.account.user) || user}${newPassword ? '，密码已更新' : ''}），请同步更新 TrackFerry 里的账号密码`, 'ok')
-  })
-  $('btnBridgeSaveSettings').addEventListener('click', async () => {
-    if (!api || typeof api.bridgeSetSettings !== 'function') return toast('当前版本不支持在此修改', 'err')
-    const card = $('bridgeCard')
+  // 高级设置表单 → 提交 patch（范围校验与后端 admin.mjs 的 MS_RANGES 保持一致，先在前端拦下）
+  const BRIDGE_MS_RANGES = {
+    searchTimeoutMs: [800, 15000, '搜索总预算'],
+    requestTimeoutMs: [1000, 30000, '单平台搜索超时'],
+    resolveTimeoutMs: [500, 15000, '播放取链超时'],
+    initTimeoutMs: [1000, 60000, '脚本初始化超时'],
+    urlCacheTtlMs: [5000, 3600000, '直链缓存'],
+    searchCacheTtlMs: [10000, 3600000, '搜索缓存'],
+  }
+  function readBridgeSettingsForm() {
     const enabledSources = Array.from(card.querySelectorAll('#bridgePlatforms .bridge-platform'))
       .filter((el) => el.checked)
       .map((el) => el.value)
-    if (!enabledSources.length) return toast('至少勾选一个启用平台', 'warn')
-    const r = await api.bridgeSetSettings({
-      maxQuality: $('bridgeMaxQuality').value,
-      enabledSources
-    })
-    if (!r || !r.ok) return toast('保存失败：' + ((r && r.error) || '未知错误'), 'err')
+    if (!enabledSources.length) return { error: '至少勾选一个启用平台' }
+    const patch = { maxQuality: $('bridgeMaxQuality').value, enabledSources }
+    const raw = {
+      searchTimeoutMs: Number($('bridgeSearchTimeout').value),
+      requestTimeoutMs: Number($('bridgeRequestTimeout').value),
+      resolveTimeoutMs: Number($('bridgeResolveTimeout').value),
+      initTimeoutMs: Number($('bridgeInitTimeout').value),
+      urlCacheTtlMs: Math.round(Number($('bridgeUrlCacheTtl').value) * 1000),
+      searchCacheTtlMs: Math.round(Number($('bridgeSearchCacheTtl').value) * 1000),
+    }
+    for (const key of Object.keys(BRIDGE_MS_RANGES)) {
+      const [min, max, label] = BRIDGE_MS_RANGES[key]
+      const v = raw[key]
+      if (!Number.isFinite(v) || !Number.isInteger(v) || v < min || v > max) {
+        const range = key.endsWith('TtlMs') ? `秒（${min / 1000}–${max / 1000} 的整数）` : `毫秒（${min}–${max} 的整数）`
+        return { error: `${label}需为 ${range}` }
+      }
+      patch[key] = v
+    }
+    patch.logLevel = $('bridgeLogLevel').value
+    const cookie = $('bridgeNeteaseCookie').value.trim()
+    if (cookie) patch.neteaseCookie = cookie
+    else if ($('bridgeClearNetease').checked) patch.clearNeteaseCookie = true
+    return { patch }
+  }
+  // 统一保存（1.0.7）：本页所有设置——账号（如有改动）、音质 / 启用平台、超时 / 缓存 / 日志 / Cookie——
+  // 一次校验、一次提交、全部立即生效；与「采集源」「音源猎手设置」的右上角保存按钮保持同一交互模型。
+  $('btnBridgeSaveAll').addEventListener('click', async () => {
+    if (!api || typeof api.bridgeSetSettings !== 'function') return toast('当前版本不支持在此修改', 'err')
+    const form = readBridgeSettingsForm()
+    if (form.error) return toast(form.error, 'err')
+    const curAcct = (state.bridgeInfo && state.bridgeInfo.account) || {}
+    const user = $('bridgeUser').value.trim()
+    const newPassword = $('bridgeNewPwd').value
+    if (newPassword && newPassword.length < 6) return toast('新密码至少 6 位', 'err')
+    const acctDirty = (user && user !== curAcct.user) || !!newPassword
+    if (acctDirty && !user) return toast('用户名不能为空', 'err')
+    let acctMsg = ''
+    if (acctDirty) {
+      if (typeof api.bridgeSetAccount !== 'function') return toast('当前版本不支持修改账号', 'err')
+      const ra = await api.bridgeSetAccount(user, newPassword)
+      if (!ra || !ra.ok) return toast('账号保存失败：' + ((ra && ra.error) || '未知错误'), 'err')
+      acctMsg = `账号 ${user}${newPassword ? '（密码已更新，请同步更新 TrackFerry 里配置的密码）' : ''}`
+    }
+    const rs = await api.bridgeSetSettings(form.patch)
+    if (!rs || !rs.ok) {
+      await loadBridgeCard()
+      return toast('设置保存失败：' + ((rs && rs.error) || '未知错误'), 'err')
+    }
     await loadBridgeCard()
-    const eff = (r.data && r.data.health && r.data.health.enabledSources) || []
-    toast('桥接设置已保存并立即生效（最高音质 ' + $('bridgeMaxQuality').value + '，实际启用平台 ' + eff.join(' / ') + '）', 'ok')
+    const eff = (rs.data && rs.data.health && rs.data.health.enabledSources) || []
+    const parts = []
+    if (acctMsg) parts.push(acctMsg)
+    parts.push('最高音质 ' + form.patch.maxQuality, '实际启用平台 ' + (eff.join(' / ') || '无'))
+    toast('已保存并生效：' + parts.join('，'), 'ok')
   })
   const eyeCookie = $('bridgeNeteaseEye'), cookieInput = $('bridgeNeteaseCookie')
   if (eyeCookie && cookieInput) eyeCookie.addEventListener('click', (ev) => {
     ev.preventDefault()
     cookieInput.type = cookieInput.type === 'password' ? 'text' : 'password'
-  })
-  $('btnBridgeSaveAdvanced').addEventListener('click', async () => {
-    if (!api || typeof api.bridgeSetSettings !== 'function') return toast('当前版本不支持在此修改', 'err')
-    const ms = (id) => Math.round(Number($(id).value))
-    const patch = {
-      searchTimeoutMs: ms('bridgeSearchTimeout'),
-      requestTimeoutMs: ms('bridgeRequestTimeout'),
-      resolveTimeoutMs: ms('bridgeResolveTimeout'),
-      initTimeoutMs: ms('bridgeInitTimeout'),
-      urlCacheTtlMs: ms('bridgeUrlCacheTtl') * 1000,
-      searchCacheTtlMs: ms('bridgeSearchCacheTtl') * 1000,
-      logLevel: $('bridgeLogLevel').value
-    }
-    const cookie = $('bridgeNeteaseCookie').value.trim()
-    if (cookie) patch.neteaseCookie = cookie
-    else if ($('bridgeClearNetease').checked) patch.clearNeteaseCookie = true
-    const r = await api.bridgeSetSettings(patch)
-    if (!r || !r.ok) return toast('保存失败：' + ((r && r.error) || '未知错误'), 'err')
-    await loadBridgeCard()
-    toast('高级设置已保存并立即生效', 'ok')
   })
   $('btnBridgeClearCache').addEventListener('click', async () => {
     if (!api || typeof api.bridgeClearCache !== 'function') return toast('当前版本不支持此操作', 'err')
@@ -2162,7 +2284,7 @@ const PLATFORM_TYPES = {
   geelonn: 'Geelonn LX Server（gefl24/lxserver）',
   songloft: 'Songloft（lxmusic 插件）',
   musicsync: 'MusicSync（多用户同步）',
-  subsonic: 'Subsonic 桥接（lx-harbor）'
+  subsonic: 'Subsonic 在线音源（内置 / 外部）'
 }
 
 async function persistPlatforms() {
@@ -2184,12 +2306,14 @@ function renderPlatforms() {
     const row = document.createElement('div')
     row.className = 'acct-row' + (active ? ' active' : '')
     const typeLabel = PLATFORM_TYPES[p.type] || p.type
+    // 内置在线音源的地址就是当前工作台地址：不展示配置里存的回环地址，避免看起来像「另一个服务」
+    const urlText = p.builtin ? (location.origin || p.url || '') : (p.url || '（未填地址）')
     row.innerHTML = `
       <div class="acct-main">
         <span class="acct-dot ${p.type}"></span>
         <div class="acct-meta">
-          <div class="acct-name">${esc(p.name || p.url)} ${active ? '<span class="badge ok">当前</span>' : ''}${p.batchImport ? '<span class="badge accent" title="已勾选「参与批量灌入」：批量灌入时会同时灌到这个账号">批量灌入</span>' : ''}</div>
-          <div class="acct-sub">${esc(typeLabel)} · ${esc(p.url || '（未填地址）')} · ${esc(acctSinkText(p))}</div>
+          <div class="acct-name">${esc(p.name || p.url)} ${active ? '<span class="badge ok">当前</span>' : ''}${p.batchImport ? '<span class="badge accent" title="已勾选「参与批量灌入」：批量灌入时会同时灌到这个账号">批量灌入</span>' : ''}${p.builtin ? '<span class="badge accent" title="本服务自带的 Subsonic / OpenSubsonic 在线音源，音源灌入后客户端即可播放">内置</span>' : ''}</div>
+          <div class="acct-sub">${esc(typeLabel)} · ${esc(urlText)} · ${esc(acctSinkText(p))}</div>
         </div>
       </div>
       <div class="acct-ops">
@@ -2217,7 +2341,7 @@ function acctSinkText(p) {
     return (!u || /^(default|open|_open)$/i.test(u)) ? '落点：公开源' : `落点：${u}（私有）`
   }
   if (p.type === 'subsonic') {
-    if (p.builtin) return '内置 Subsonic 桥接 · 自动认证'
+    if (p.builtin) return '内置在线音源 · 自动认证 · 对外账号见「Subsonic设置」'
     return u ? `Subsonic 账号：${u} · 端点 ${String(p.url || '').replace(/\/+$/, '')}/rest` : '未填 Subsonic 账号'
   }
   return u ? `账号：${u}` : '未填账号'
@@ -2241,10 +2365,10 @@ function updateAccHint(type) {
     lg.placeholder = 'LX Server 不需要，留空即可'
     el.innerHTML = '<b>LX Server（原版）</b>：「用户名」＝灌入落点（留空或 <code>default</code> → 公开源；填账号名 → 该账号私有列表）；「密码」填服务端配置里的 <code>frontend.password</code>（<b>不是</b>网页登录密码）。「登录账号」对 LX Server 无效，可留空。'
   } else if (type === 'subsonic') {
-    u.placeholder = '内置桥接自动认证；外部桥接填 Subsonic 用户名'
+    u.placeholder = '内置在线音源自动认证；外部 Subsonic 服务填用户名'
     lg.placeholder = 'Subsonic 不需要，留空即可'
-    el.innerHTML = '<b>Subsonic 桥接</b>：灌入后音源直接进入本服务的 Subsonic 兼容接口（<code>/rest</code>），TrackFerry 等客户端填服务地址 + 用户名密码即可当在线音源使用。'
-      + '<br>「内置 Subsonic 桥接」账号由统一服务自动维护，走同机回环令牌，<b>无需填写密码</b>；它的对外账号、密码、最高音质与调试台都在左侧「Subsonic设置」页里设置。如果要接入另一个 lx-harbor / lx-subsonic-bridge 实例，填它的服务地址（如 <code>http://192.168.1.10:7970</code>）和该实例的 Subsonic 用户名、密码即可。'
+    el.innerHTML = '<b>Subsonic 在线音源</b>：灌入后音源直接进入本服务的 Subsonic 兼容接口（<code>/rest</code>），TrackFerry 等客户端填服务地址 + 用户名密码即可当在线音源使用。'
+      + '<br>「内置在线音源」随本服务一起运行，走同机回环令牌、<b>无需填写密码</b>；它的对外账号、密码、最高音质与启用平台在「Subsonic设置」里统一管理（<button type="button" class="link-btn" data-goto="subsonic">打开 Subsonic设置</button>）。如果要接入另一个 Subsonic / OpenSubsonic 服务（如另一台 lx-harbor），填它的服务地址（如 <code>http://192.168.1.10:7970</code>）和该实例的用户名、密码即可。'
   } else {
     u.placeholder = '填写该平台的登录账号'
     lg.placeholder = '该平台不需要，留空即可'
@@ -2257,13 +2381,18 @@ function openAccountForm(id) {
   form.hidden = false
   state.editingAccountId = id || null
   const acc = id ? state.platforms.find(p => p.id === id) : null
+  const builtin = !!(acc && acc.type === 'subsonic' && acc.builtin)
   $('accType').value = (acc && acc.type) || 'lxserver'
   $('accName').value = (acc && acc.name) || ''
-  $('accUrl').value = (acc && acc.url) || ''
+  // 内置在线音源：地址固定显示当前工作台地址（不暴露配置里的回环地址），其余字段只读
+  $('accUrl').value = builtin ? (location.origin || acc.url || '') : ((acc && acc.url) || '')
   $('accUser').value = (acc && acc.username) || ''
   $('accLogin').value = (acc && acc.loginUser) || ''
   $('accPwd').value = (acc && acc.password) || ''
   $('accTmo').value = (acc && acc.timeoutMs) || 25000
+  for (const fid of ['accUrl', 'accUser', 'accPwd', 'accLogin', 'accTmo']) $(fid).readOnly = builtin
+  const note = $('accBuiltinNote')
+  if (note) note.hidden = !builtin
   updateAccHint($('accType').value)
   // 「参与批量灌入」：新建时默认勾上（多平台是本版主打用法，勾了才用得上），
   // 编辑已有账号时以存下来的值为准 —— 老账号没这个字段就不勾，行为与升级前一致。
@@ -2368,7 +2497,13 @@ async function deleteAccount(id) {
 function renderInstalledAccountInfo() {
   const active = state.platforms.find(p => p.id === state.activePlatformId)
   const srv = $('srvUrl')
-  if (srv) srv.textContent = active ? `${active.url}（${PLATFORM_TYPES[active.type] || active.type}）` : '（未配置）'
+  if (srv) {
+    srv.textContent = active
+      ? (active.builtin
+        ? `${location.origin || active.url}（内置在线音源 · /rest）`
+        : `${active.url}（${PLATFORM_TYPES[active.type] || active.type}）`)
+      : '（未配置）'
+  }
   const sel = $('insAccountSel')
   if (sel) renderAccountSelector(sel)
   const pubCard = $('pubCard')
@@ -2446,6 +2581,7 @@ async function loadSources() {
   renderPatrolInfo()
   renderCrawlInfo()
   renderManualUpdate()
+  renderAutomationOverview()
 }
 
 /** 上次爬取时间（爬取页工具栏；启用定时爬取后会随增量爬取自动刷新） */

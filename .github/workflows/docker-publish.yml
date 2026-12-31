@@ -111,7 +111,7 @@ jobs:
           import json
           d = json.load(open('/tmp/harbor-health.json'))
           assert d.get('ok') is True and d.get('name') == 'lx-harbor', d
-          assert d.get('version') == '1.0.6', d
+          assert d.get('version') == '1.0.7', d
           print('health ok:', d['name'], d['version'])
           PY
 
@@ -133,7 +133,7 @@ jobs:
           st, j = call("POST", "/api/bridge/account", {"user": "smoke", "newPassword": "smoke-pass-123"})
           assert j.get("ok") and j["data"]["account"]["user"] == "smoke", j
           print("bridge settings API ok: account switched to smoke")
-          # 1.0.6：设置项扩展（超时 / 日志级别 / 清空缓存）在只读根文件系统下也可用
+          # 1.0.6+：设置项扩展（超时 / 日志级别 / 清空缓存）在只读根文件系统下也可用
           st, j = call("POST", "/api/bridge/settings", {"searchTimeoutMs": 4000, "logLevel": "debug"})
           assert j.get("ok") and j["data"]["settings"]["searchTimeoutMs"] == 4000 and j["data"]["settings"]["logLevel"] == "debug", j
           assert "neteaseCookie" not in j["data"]["settings"], j

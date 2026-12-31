@@ -155,6 +155,22 @@ async function main() {
   const hunterPort = hunterWeb.server.address().port
   logger.info(`猎手内核已就绪（内部回环端口 ${hunterPort}）`)
 
+  // 把内置在线音源服务的业务日志汇入工作台「日志」页：同一个产品、同一个日志入口。
+  // 接口逐请求访问日志（entry.access）不转发，避免刷屏；逐请求明细仍在「Subsonic调试」页查看。
+  if (typeof hunterWeb.pushLog === 'function') {
+    logger.addSink((entry) => {
+      if (!entry || entry.access) return
+      try {
+        hunterWeb.pushLog({
+          msg: entry.message,
+          module: '在线音源',
+          level: entry.level === 'debug' ? 'info' : entry.level,
+          at: Date.parse(entry.time) || Date.now(),
+        })
+      } catch {}
+    })
+  }
+
   const bridgeHandler = createBridgeHandler({ service, config, logger, startedAt })
   const debugHandler = createDebugHandler({
     config,
@@ -231,14 +247,14 @@ async function main() {
       const ms = Date.now() - requestStart
       const remote = String((req.socket && req.socket.remoteAddress) || '').replace(/^::ffff:/, '')
       if (config.logLevel === 'debug' || ms > 2000) {
-        logger.debug(`${req.method} ${pathname} ${res.statusCode} ${ms}ms ${remote}`)
+        logger.access('debug', `${req.method} ${pathname} ${res.statusCode} ${ms}ms ${remote}`)
       } else if (
         pathname.startsWith('/rest/') &&
         pathname !== '/rest/ping.view' &&
         pathname !== '/rest/getCoverArt.view'
       ) {
         const level = res.statusCode >= 500 ? 'warn' : 'info'
-        logger[level](`接口 ${pathname.replace('/rest/', '').replace(/\.view$/i, '')} · ${res.statusCode} · ${ms}ms ← ${remote}`)
+        logger.access(level, `接口 ${pathname.replace('/rest/', '').replace(/\.view$/i, '')} · ${res.statusCode} · ${ms}ms ← ${remote}`)
       }
     })
     const handle = async () => {
