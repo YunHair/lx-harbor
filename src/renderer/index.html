@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>音源港湾 · lx-harbor</title>
+<link rel="stylesheet" href="styles.css?v=21">
+<script src="auth-bg.js?v=4"></script>
+</head>
+<body>
+<div class="app">
+  <!-- 侧边导航 -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-logo">港</div>
+        <div class="brand-text">
+          <div class="brand-title">音源港湾</div>
+          <div class="brand-sub">lx-harbor · Subsonic 桥接版</div>
+          <div class="brand-sub">PC 版 v1.0.0</div>
+        </div>
+        <span class="job-chip" id="jobChip" hidden title="当前有任务在运行；此时再点采集/检测/灌入会被拒绝并记入日志"></span>
+    </div>
+    <nav class="nav">
+      <button class="nav-item active" data-view="library"><span class="ni">◈</span>音源库</button>
+      <button class="nav-item" data-view="import"><span class="ni">⇪</span>灌入</button>
+      <button class="nav-item" data-view="installed"><span class="ni">☰</span>已灌入</button>
+      <button class="nav-item" data-view="quarantine"><span class="ni">⛨</span>混淆隔离</button>
+      <button class="nav-item" data-view="collections"><span class="ni">⇉</span>采集源</button>
+      <button class="nav-item" data-view="settings"><span class="ni">⚙</span>设置</button>
+      <button class="nav-item" data-view="ai-review"><span class="ni">✦</span>AI 复检</button>
+      <button class="nav-item" data-view="logs"><span class="ni">▤</span>日志</button>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="conn" id="connChip" title="推送服务端连接状态；未连接时音源库仍显示本地数据，不代表服务端现状"><span class="dot"></span><span id="connText">未连接</span></div>
+      <button class="btn-link" id="themeBtn">切换主题</button>
+      <button class="btn-link" id="btnLogoutTop" hidden>退出登录</button>
+      <a class="btn-link" id="harborDebugLink" href="/debug" target="_blank" rel="noopener noreferrer" title="Subsonic 桥接调试台：查看已装载脚本、试听、日志（使用 Subsonic 账号密码）">◎ Subsonic 桥接调试台</a>
+      <a class="btn-link gh-link" id="ghLink" href="https://github.com/YunHair/lx-harbor" target="_blank" rel="noopener noreferrer" title="音源港湾源码（GitHub）">⌨ GitHub · lx-harbor</a>
+    </div>
+  </aside>
+
+  <!-- 主区 -->
+  <main class="main">
+    <!-- ===== 音源库 ===== -->
+    <section class="view active" id="view-library">
+      <header class="view-head">
+        <div>
+          <h1>音源库</h1>
+          <p class="sub">GitHub 自动搜集洛雪音源脚本 → 沙箱真实取链检测 → 批量灌入内置 Subsonic 桥接，供 TrackFerry 等客户端直接使用</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn primary" id="btnAutoPipeline" title="全自动闭环：增量爬取 GitHub 已启用仓库 → 沙箱真实取链检测新增/变化的音源 → 把通过的批量灌入「灌入目标」（默认内置 Subsonic 桥接）">一键全流程</button>
+          <button class="btn" id="btnCrawl" title="只增量爬取 GitHub 仓库，不做检测与灌入">爬取仓库</button>
+          <button class="btn" id="btnCheck" title="强制重测勾选的条目（忽略「跳过已检测」），重新下载 → 沙箱取链 → 接口域名探活">检测选中</button>
+          <button class="btn" id="btnCheckImport" title="先强制重测勾选的音源，再把通过的音源直接灌入服务端">检测并灌入</button>
+          <button class="btn danger-ghost" id="btnCancel" disabled>取消</button>
+        </div>
+      </header>
+
+      <div class="cards">
+        <div class="card stat"><div class="stat-num" id="stTotal">0</div><div class="stat-label">库内候选</div></div>
+        <div class="card stat"><div class="stat-num ok" id="stUsable">0</div><div class="stat-label">检测可用</div></div>
+        <div class="card stat" title="库里有洛雪音源接口特征、但还没做深度实测的脚本。这些最值得点「检测」验证能不能真的取到歌。"><div class="stat-num warn" id="stSuspected">0</div><div class="stat-label">疑似音源·未检测</div></div>
+        <div class="card stat" title="已经下载检查过、脚本里没有洛雪音源接口特征，按经验判定不是音源的条目。它们没有进深度实测，一般不用管。"><div class="stat-num" id="stNotSource">0</div><div class="stat-label">已检测·不像音源</div></div>
+        <div class="card stat"><div class="stat-num dead" id="stDead">0</div><div class="stat-label">失效</div></div>
+        <div class="card stat"><div class="stat-num accent" id="stImported">0</div><div class="stat-label">已灌入</div></div>
+      </div>
+
+      <!-- v1.14：需手动更新清单——追更自动采不了（网盘/APK/身份不符）的地址，去重后供人工判断 -->
+      <div class="card" id="manualUpdateCard" data-feature="manual-update-list" hidden>
+        <div class="toolbar">
+          <strong>需手动更新</strong>
+          <span class="muted" id="manualUpdateSummary"></span>
+          <button class="btn ghost" id="btnManualUpdateToggleDone" hidden style="font-size:12px">查看已处理</button>
+          <button class="btn ghost" id="btnManualUpdateRefresh">刷新</button>
+        </div>
+        <div id="manualUpdateList" class="muted">无</div>
+        <p class="muted" style="font-size:12px;line-height:1.6">这些更新地址程序采不了（网盘需登录 / 是安装包 / 内容身份不符），请你自己打开判断是否需要手动下载更新。脚本直链与下载页里的脚本已自动采集，不在这里。你手动下载更新好后，点「标记已处理」把它从清单里消掉；误标了可在「查看已处理」里撤销。</p>
+      </div>
+
+      <div class="card">
+        <div class="toolbar">
+          <input type="search" id="searchBox" class="input" placeholder="搜索名称 / 作者 / 仓库…">
+          <span class="muted" id="crawlInfo" title="上次爬取时间。启用定时爬取后（设置页），应用会按间隔自动增量爬取：只收新音源与内容更新，已抓取的不重抓">上次爬取：—</span>
+          <div class="seg" id="filterSeg">
+            <button class="seg-btn active" data-f="all">全部</button>
+            <button class="seg-btn" data-f="usable">可用</button>
+            <button class="seg-btn" data-f="suspected" title="有洛雪音源接口特征、看着像音源，但还没做过深度实测的那批。最值得点「检测」验证。">疑似音源·未检测</button>
+            <button class="seg-btn" data-f="notSource" title="已经下载检查过、脚本里没有洛雪音源接口特征，按经验判定不是音源的条目。">已检测·不像音源</button>
+            <button class="seg-btn" data-f="dead">失效</button>
+            <button class="seg-btn" data-f="unchecked">未检测</button>
+            <button class="seg-btn" data-f="confirmed">已实测</button>
+            <button class="seg-btn" data-f="imported">已灌入</button>
+            <button class="seg-btn" data-f="selected" id="segSelected">已选</button>
+          </div>
+          <label class="chk inline"><input type="checkbox" id="hideDeprecated" checked><span>隐藏已废弃重复项</span></label>
+          <label class="chk inline" title="只显示 AI 觉得需要你留意或决策的音源（一切正常的普通结论不会出现在这里，它们只写日志）"><input type="checkbox" id="onlyAiNotice"><span>只看有 AI 提醒的</span></label>
+          <select class="input" id="expFilter" style="max-width:170px" title="选择导出的音源范围：勾选表格里的条目后会自动切到「选中项」，也可手动切换（切换上方筛选页签时会跟随）">
+            <option value="selected">导出：选中项</option>
+            <option value="all">导出：全部</option>
+            <option value="usable">导出：可用</option>
+            <option value="suspected">导出：疑似音源·未检测</option>
+            <option value="notSource">导出：已检测·不像音源</option>
+            <option value="dead">导出：失效</option>
+            <option value="unchecked">导出：未检测</option>
+            <option value="imported">导出：已灌入</option>
+          </select>
+          <button class="btn ghost" id="btnExport" title="把所选范围的音源（含检测结果与内容指纹）导出为 JSON，可导入到其他机器；勾选表格里的条目即可只导出这些">导出</button>
+          <div class="grow"></div>
+          <span class="muted" id="selInfo">已选 0 条</span>
+          <button class="btn ghost" id="btnSelectAll" title="把当前筛选结果的所有条目加入选择">选全部筛选结果</button>
+          <button class="btn ghost" id="btnSelUnimported" title="排除已灌入/已合并项，只勾选当前筛选下「未灌入」的音源（与状态排序「已灌入垫底」配套：排除已灌入部分，只灌未灌入部分）">只选未灌入</button>
+          <button class="btn ghost" id="btnHashDedupe" title="只下载并计算内容指纹（不进沙箱），先按内容去重，检测时直接跳过重复项">快速去重（内容指纹）</button>
+          <button class="btn ghost" id="btnUndedupe" title="有勾选 → 只撤销勾选的废弃条目；没勾选 → 恢复全部废弃条目为候选（保留检测结果，可重新去重）">撤销去重</button>
+          <button class="btn ghost" id="btnFullPlat" title="深度检测（打分）：对已可用的音源跑五平台真实取链，补齐快速模式下没测的平台，并产出「可用平台数 + p50 延迟」作为综合排序依据（不测音质）">深度检测（打分）</button>
+          <button class="btn ghost" id="btnAiCheck" title="✦让 AI 看选中的：有勾选时只复检勾选的音源，没勾选时复检当前筛选结果；AI 的看法只标在音源旁边，不改能不能用的判定">✦让 AI 看选中的</button>
+          <button class="btn ghost" id="btnAiBatchCancel" title="取消正在跑的批量 AI 复检：当前这一批复检完就停，已产出的建议会保留" hidden>取消 AI 复检</button>
+          <button class="btn danger-ghost" id="btnDeleteSel" title="把勾选的音源从本地音源库删除（不影响服务端已灌入的脚本）；删掉的条目会记入「不再自动采集」名单，可在设置页清除记录后重新爬取">删除选中</button>
+          <button class="btn ghost" id="btnClearSel">清空选择</button>
+        </div>
+        <div class="plat-legend muted">
+          平台标记：
+          <span class="plat usable" style="min-width:auto">实测可播</span> 本机下载并校验为音频
+          <span class="plat weak" style="min-width:auto">已取链(~)</span> 脚本已解析出播放链接，本机未校验（多为 CDN 限制，导入后通常可播）· 同样计入可用
+          <span class="plat failed" style="min-width:auto">取链失败</span>
+          <span class="plat untested" style="min-width:auto">未测(?)</span> 快速模式命中即停，非不支持
+          <span class="plat skipped" style="min-width:auto">未提供</span>
+        </div>
+        <div class="table-wrap">
+          <table class="table" id="srcTable">
+            <thead>
+              <tr>
+                <th class="c-chk"><input type="checkbox" id="chkAll"></th>
+                <th class="c-name sortable" data-k="name" title="点击按名称排序（再点反向）">音源<span class="sort-arrow"></span></th>
+                <th class="c-plat sortable" data-k="plat" title="点击按综合质量排序：实测可用平台数 → p50 延迟 → 最高可播档（再点反向）。质量高的排在前面，可照着从上往下手动灌入。注意：巡检/初筛是「快速体检」（测到第一个可用平台就停，其余标未测），此时的平台数是体检下限、偏小；点「深度检测（打分）」才得到准确平台数与延迟">平台可用性<span class="sort-arrow"></span></th>
+                <th class="c-repo sortable" data-k="repo" title="点击按来源仓库排序（再点反向）">来源仓库<span class="sort-arrow"></span></th>
+                <th class="c-status sortable" data-k="status" title="点击按状态排序：可用 → 疑似音源·未检测 → 已检测·不像音源 / 未检测 → 不可用 → 失效 → 已灌入（垫底，方便排除已灌入、只勾选未灌入的灌入；再点反向）">状态<span class="sort-arrow"></span></th>
+                <th class="c-op">操作</th>
+              </tr>
+            </thead>
+            <tbody id="srcBody"></tbody>
+          </table>
+        </div>
+        <div class="empty" id="emptyTip" hidden>库内还是空的 —— 点右上角「爬取仓库」开始</div>
+        <div class="pager">
+          <button class="btn sm" id="pgPrev">‹ 上一页</button>
+          <span class="muted" id="pgInfo">1 / 1</span>
+          <button class="btn sm" id="pgNext">下一页 ›</button>
+        </div>
+      </div>
+
+      <div class="progress-bar" id="progWrap" hidden>
+        <div class="prog-head"><span id="progStep">准备中…</span><span id="progNum"></span></div>
+        <div class="prog-track"><div class="prog-fill" id="progFill"></div></div>
+        <div class="prog-head" style="margin-top:4px"><span id="aiBatchStatus" class="muted"></span></div>
+      </div>
+    </section>
+
+    <!-- ===== 灌入 ===== -->
+    <section class="view" id="view-import">
+      <header class="view-head">
+        <div>
+          <h1>灌入 LX MUSIC 服务</h1>
+          <p class="sub">把库里检测通过的音源批量灌入服务平台，并自动启用</p>
+          <p class="sub" id="importTargets">灌入目标：—</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn primary" id="btnImportSelected">灌入选中的音源</button>
+          <button class="btn" id="btnImportUsable">灌入全部可用</button>
+          <button class="btn danger-ghost" id="btnCancelImport" disabled>取消</button>
+        </div>
+      </header>
+
+      <div class="card">
+        <h3 class="card-title">手动灌入（单个 URL）</h3>
+        <div class="row-form">
+          <input type="text" id="manualUrl" class="input grow" placeholder="https://raw.githubusercontent.com/owner/repo/HEAD/xxx.js">
+          <input type="text" id="manualName" class="input" placeholder="名称（可选）" style="max-width:220px">
+          <button class="btn" id="btnManualImport">灌入</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">灌入结果</h3>
+        <div class="table-wrap">
+          <table class="table" id="impTable">
+            <thead><tr><th class="c-name">音源</th><th>服务端 id</th><th>平台账号</th><th>结果</th><th>说明</th></tr></thead>
+            <tbody id="impBody"></tbody>
+          </table>
+        </div>
+        <div class="empty" id="impEmpty">还没有灌入记录</div>
+      </div>
+    </section>
+
+    <!-- ===== 已灌入 ===== -->
+    <section class="view" id="view-installed">
+      <header class="view-head">
+        <div>
+          <h1>已灌入音源</h1>
+          <p class="sub">服务端 <code id="srvUrl"></code> 上的自定义音源，可启用 / 禁用 / 撤回</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn" id="btnSyncServer" title="把服务端已有音源全部纳入本工具管理，算作「已灌入」（同名本地候选会标记已灌入，服务端原生音源建占位条目）">同步服务端音源</button>
+          <button class="btn" id="btnVetoRefresh" title="按服务端实况重新核对「未知源·冻结」的条目：服务端已经恢复加载的立即解冻、可以正常灌入；还没恢复的保持冻结。系统每 15 分钟也会自动核对一次">重新核对服务端状态</button>
+          <button class="btn" id="btnPatrol">健康巡检</button>
+          <button class="btn" id="btnScanUpdates" title="dry-run：只读扫描服务端已添加的音源，列出可更新 / 已是最新 / 出处不明 / 不建议动，不写入任何数据">检查更新（dry-run）</button>
+          <button class="btn" id="btnRefreshInstalled">刷新</button>
+        </div>
+      </header>
+      <!-- 已添加源更新 · dry-run（v1.12.6-alpha，data-feature 供 246 容器静态断言） -->
+      <div class="card" id="updCard" data-feature="source-update-dry-run" data-build="2026-11-10" hidden>
+        <div class="toolbar">
+          <strong>已添加源更新 · dry-run 报告</strong>
+          <span class="muted" id="updSummary"></span>
+          <label class="field inline"><span>目标账号</span>
+            <select class="input" id="updAccountSel" style="max-width:300px" title="必须显式选择要扫描的服务平台账号；不默认沿用「当前账号」，避免扫到不该动的服务端"><option value="">— 请选择服务平台账号 —</option></select>
+          </label>
+          <label class="chk inline"><input type="checkbox" id="updIncludeHubs"><span>含采集站在线清单（只读）</span></label>
+          <button class="btn ghost" id="btnUpdRefresh">重新扫描</button>
+        </div>
+        <div id="updResult" class="muted">尚未扫描</div>
+        <p class="muted" id="updNotes" style="font-size:12px;line-height:1.6"></p>
+      </div>
+      <div class="card" id="insCard">
+        <!-- 断线时保留上次成功读取的列表，并用黄条说明它是快照（v1.10.2） -->
+        <div class="snap-banner" id="insSnapshot" hidden></div>
+        <div class="toolbar">
+          <span class="muted" id="patrolInfo">尚未巡检</span>
+          <label class="field inline"><span>当前账号</span>
+            <select class="input" id="insAccountSel" style="max-width:280px" title="切换「当前选中账号」：下方列表与所有服务端操作都只针对它"></select>
+          </label>
+          <span class="muted" id="insInfo"></span>
+          <span class="muted" id="insUser"></span>
+          <span class="muted" id="insSelInfo"></span>
+          <div class="grow"></div>
+          <button class="btn ghost" id="btnEnableAll" title="把所有平台级停用的音源恢复启用（只清服务端 disabledSources，不触发脚本重载；可用于清理历史误禁）">全部恢复启用</button>
+          <button class="btn ghost" id="btnInsSelFailed" title="一键勾选「巡检失效」和「已停用」的音源，确认后点「删除选中」批量清理">选中失效/停用</button>
+          <button class="btn danger-ghost" id="btnInsDelSel" title="删除勾选的音源（串行执行，逐个上报进度）">删除选中</button>
+          <button class="btn danger-ghost" id="btnRevokeSelected">撤回当前账号灌入的全部</button>
+        </div>
+        <div class="muted" style="margin:0 0 6px;font-size:12px">平台列：<span class="plat usable" style="min-width:auto">启用</span> 正常参与解析 · <span class="plat off" style="min-width:auto">停用</span> 该平台在服务端被禁用（LX 端显示删除线置灰，取歌时跳过）· 音源不支持的平台不显示</div>
+        <div class="table-wrap">
+          <table class="table" id="insTable">
+            <thead><tr>
+              <th class="c-chk"><input type="checkbox" id="insChkAll" title="全选 / 取消全选（只勾选当前列表里可见的音源）"></th>
+              <th class="c-name">音源</th><th>id</th><th class="c-plat">平台</th><th class="sortable" data-k="istatus" title="点击按状态排序：失效 → 停用 → 正常（再点反向）。失效/停用排在最前面，方便用上方「选中失效/停用」批量挑出来删掉">状态<span class="sort-arrow"></span></th><th class="c-op">操作</th>
+            </tr></thead>
+            <tbody id="insBody"></tbody>
+          </table>
+        </div>
+        <div class="empty" id="insEmpty">服务端暂无自定义音源</div>
+      </div>
+
+      <!-- 公共音源清理（v1.7.4）：只删服务端公开源，绝不碰账号私有源；仅 LX Server 支持 -->
+      <div class="card" id="pubCard">
+        <div class="toolbar">
+          <h3 class="card-title" style="margin:0">公共音源清理</h3>
+          <span class="muted" id="pubInfo">未读取</span>
+          <span class="muted" id="pubPriv"></span>
+          <div class="grow"></div>
+          <button class="btn ghost" id="btnPubRefresh">读取公共音源</button>
+          <button class="btn danger-ghost" id="btnPubDelSel">删除选中</button>
+          <button class="btn danger-ghost" id="btnPubDelAll">清空公共音源</button>
+        </div>
+        <p class="hint">
+          只清理服务端<b>公共音源</b>（owner=open，即 LX 网页端「音源管理」页里能看到的那批，猎手灌入的音源都落在这里）。
+          各账号内的<b>私有音源不在此列表、也绝不会被删除</b>。
+          每次删除都会触发 LX 服务端全量重载脚本，逐个串行执行，数量多时请耐心等待。
+        </p>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr>
+              <th class="c-chk"><input type="checkbox" id="pubChkAll"></th>
+              <th class="c-name">公共音源</th><th>id</th><th class="c-plat">平台</th><th>状态</th>
+            </tr></thead>
+            <tbody id="pubBody"></tbody>
+          </table>
+        </div>
+        <div class="empty" id="pubEmpty">点「读取公共音源」获取服务端公开音源列表</div>
+      </div>
+    </section>
+
+    <!-- ===== 混淆隔离（v1.10.7）===== -->
+    <section class="view" id="view-quarantine">
+      <header class="view-head">
+        <div>
+          <h1>混淆隔离区</h1>
+          <p class="hint">重度混淆/反调试脚本不再直接判死，而是隔离在这里。<strong>不确定要不要信任时，先点「试跑一次」</strong>——它会用本机沙箱真实跑一遍，告诉你这个脚本能出几个平台的链接，<strong>不需要先信任</strong>，跑完也不会放行、条目仍留在隔离区。看过实测结果再决定：确认可信的脚本点「信任放行」即可正常检测和灌入（按内容指纹豁免，<strong>脚本内容一有更新就自动重新隔离</strong>）。每条都会给出风险清单：<strong>放心用</strong>（无任何可疑特征）→ 可直接放行；<strong>能用但有风险</strong>（如定时器轮询、动态执行代码、还没测过）→ 先试跑看实测，再看 AI 意见决定；<strong>不建议放行</strong>（空转死循环 + 从没测出可用链接 + 可疑外联）→ 建议先试跑（会二次确认）或直接删掉。<strong>三档都可点</strong>，风险由你判断。</p>
+        </div>
+        <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">
+          <span class="badge warn" id="qzCount">0</span>
+          <span class="badge" id="qzProbeQuota" title="每轮最多试跑 5 条，10 分钟后自动重置">试跑配额读取中…</span>
+          <button class="btn ghost" id="btnQzRefresh" title="重新读取隔离区列表">刷新</button>
+        </div>
+      </header>
+      <div class="card">
+        <div id="qzList"></div>
+        <div class="empty" id="qzEmpty">隔离区是空的 —— 没有被隔离的混淆脚本</div>
+      </div>
+    </section>
+
+    <!-- ===== AI 复检 ===== -->
+    <section class="view" id="view-ai-review">
+      <header class="view-head">
+        <div>
+          <h1>AI 复检</h1>
+          <p class="sub">AI 只是另外出一份参考意见，补规则判断不了的模糊情况。<strong>它不改"能不能用"的结论、不改名字合并、也不改灌入</strong>。默认关着，开着也不动手。可以接任意 OpenAI 兼容中转站。</p>
+        </div>
+        <div class="head-actions">
+          <span class="badge gray" id="aiStatus">未启用</span>
+        </div>
+      </header>
+
+      <!-- v1.10.9：统计卡替代已砍掉的建议列表页。用户准则——AI 建议只呈现重要的、需要决策的异常，
+           "一切正常"类普遍结论只写日志。所以这里第一行永远是「需要你留意 N 条」。 -->
+      <div class="card ai-card" id="aiSummaryCard">
+        <h3 class="card-title">需要你留意的事</h3>
+        <div id="aiSummaryStats" class="hint ai-result">读取中…</div>
+        <details style="margin-top:6px">
+          <summary class="muted" style="cursor:pointer">AI 另外记录了什么（只写日志，不用管）</summary>
+          <div id="aiSummaryQuiet" class="hint ai-result" style="margin-top:6px"></div>
+        </details>
+      </div>
+
+      <div class="card ai-card">
+        <h3 class="card-title">运行模式</h3>
+        <p class="hint">两个维度彼此独立，都受总开关管：<b>什么时候跑</b>（手动点 / 后台自动）由下面两个开关决定；<b>跑完能做什么</b>（只给意见 / 自动操作）由「操作权限」决定。</p>
+        <div class="field-row ai-mode-fields" style="flex-wrap:wrap;gap:10px 24px">
+          <label class="chk" title="总闸：关闭时手动和自动两挡全停，AI 零介入、零副作用"><input type="checkbox" id="aiEnabled"><span>启用 AI 复检（总开关）</span></label>
+          <label class="chk" title="自动挡：打开后 AI 会在后台定时看一眼；关闭不影响你手动点按钮"><input type="checkbox" id="aiAutoEnabled"><span>自动挡（后台定时复检）</span></label>
+          <label class="chk" title="高风险操作的第三把锁；即便授权，删源/信任仍需评测达标才生效"><input type="checkbox" id="aiAllowIrrev"><span>允许 AI 执行高风险操作（删源/信任，默认关闭）</span></label>
+        </div>
+        <p class="hint">手动挡不用开关：你点按钮 AI 才跑；自动挡用上面的开关独立刹停。两挡互不影响。</p>
+        <div style="margin-top:10px"><b>操作权限（两挡共用，默认都只给意见）</b></div>
+        <div class="field-row" style="flex-wrap:wrap;gap:6px 20px;margin-top:6px">
+          <label class="chk" title="R1 失败聚类：只归类写日志，不动音源"><input type="checkbox" id="aaClusterLog"><span>失败聚类（只写日志）</span></label>
+          <label class="chk" title="R3 命名提示：只给建议，不改状态"><input type="checkbox" id="aaReadonlyReview"><span>命名/只读建议</span></label>
+          <label class="chk" title="R4/R5 授权后由证据守卫+评测达标才产自动建议；不达标只给意见"><input type="checkbox" id="aaAutoMark"><span>更新/非音源判定自动标记</span></label>
+          <label class="chk" title="测试容器评测专用：R4 追更真实执行，默认关，生产不可用"><input type="checkbox" id="aaR4"><span>R4 追更执行（评测）</span></label>
+          <label class="chk" title="测试容器评测专用：R5 写特征库，默认关，生产不可用"><input type="checkbox" id="aaR5"><span>R5 特征库（评测）</span></label>
+          <label class="chk" title="不可逆：R6 混淆信任，需总开关+授权+高风险锁+评测达标，生产默认永久关"><input type="checkbox" id="aaR6"><span>R6 信任放行（评测·不可逆）</span></label>
+          <label class="chk" title="不可逆：R7 拉黑删源，需总开关+授权+高风险锁+评测达标，生产默认永久关"><input type="checkbox" id="aaR7"><span>R7 删源（评测·不可逆）</span></label>
+          <label class="chk" title="AI 判定非音源仓库后自动拉黑该仓库（连带清其脚本）。不可逆且连坐范围大：仅在多重证据都指向非音源、且总开关+授权+高风险锁+评测达标全过时才自动；可随时在仓库清单里解除拉黑并按快照恢复采集。默认关闭"><input type="checkbox" id="aaR10"><span>AI 自动拉黑非音源仓库（不可逆·默认关）</span></label>
+        </div>
+        <p class="hint">勾了只是允许 AI 自动分析/操作对应功能；删源/信任类即使勾选，仍要评测达标且过证据守卫才生效，且当前生产构建不含真实执行能力。AI 永远不能决定音源"能不能用"。</p>
+      </div>
+
+      <div class="card ai-card">
+        <h3 class="card-title">自动挡设置</h3>
+        <p class="hint">自动挡的开关在上方「运行模式」里。这里只定节奏：AI 过一遍音源和失败记录，把看法标在条目旁边，不改任何判定、也不会自己放行。</p>
+        <div class="grid-form">
+          <label class="field"><span>每隔几小时看一次</span><input class="input" type="number" id="aiAutoInterval" value="24" min="1"><span class="hint">自动挡开着时，AI 每隔多久悄悄看一次（默认 24 小时，即一天一次）</span></label>
+          <label class="field"><span>复检范围</span>
+            <select class="input" id="aiAutoScope">
+              <option value="failed">失败源（含隔离区）</option>
+              <option value="new">仅新增</option>
+              <option value="all">全部有效源</option>
+            </select>
+            <span class="hint">每一轮自动复检查哪些音源：默认只看失败的（含隔离区），也可以只看新来的或全部有效源</span>
+          </label>
+          <label class="field"><span>一次最多看几条</span><input class="input" type="number" id="aiAutoMax" value="20" min="1"><span class="hint">一次最多复检多少条，别太多免得占用机器和影响接口额度（默认 20 条）</span></label>
+          <label class="chk" title="默认关闭：打开后每轮会逐条调用 AI 做命名润色和建议铺轨，消耗接口额度；当前这些建议无人消费、价值很低，评测达标前不建议开"><input type="checkbox" id="aiAutoLlmReview"><span>每条都单独问一次 AI（花额度，默认关）</span></label>
+          <label class="field"><span>允许的时段（起）</span><input class="input" type="number" id="aiAutoHourStart" value="0" min="0" max="24"><span class="hint">只在这个时间段里自动复检，0 表示从零点开始</span></label>
+          <label class="field"><span>允许的时段（止）</span><input class="input" type="number" id="aiAutoHourEnd" value="24" min="0" max="24"><span class="hint">到这个点就不再自动复检，24 表示一直到午夜；起止相同表示全天都可以</span></label>
+          <label class="chk" title="影子评测：AI 的结论只记下来对比，绝不当真执行，适合先观察 AI 准不准"><input type="checkbox" id="aiShadowEval"><span>只记录不执行（AI 的判断只写进日志）</span></label>
+        </div>
+        <p class="hint">影子评测开着时，AI 的判断只写到日志里供你观察准不准，不会真的按它说的做——想先试试水就打开它。</p>
+      </div>
+
+      <div class="card ai-card">
+        <h3 class="card-title">AI 中转站（OpenAI 兼容的都行）</h3>
+        <p class="hint">填任意实现了 <code>POST /chat/completions</code> 的服务：DeepSeek、智谱、Kimi、自建中转站均可。地址填到版本根（如 <code>https://api.deepseek.com/v1</code>）。</p>
+        <div class="grid-form">
+          <label class="field"><span>Base URL</span><input class="input" type="text" id="aiBaseUrl" placeholder="https://api.deepseek.com/v1"></label>
+          <label class="field"><span>模型名</span><input class="input" type="text" id="aiModel" placeholder="deepseek-chat"></label>
+          <label class="field"><span>API Key</span><input class="input" type="password" id="aiApiKey" placeholder="留空表示不修改已存密钥"></label>
+          <label class="field"><span>超时(ms)</span><input class="input" type="number" id="aiTimeout" value="20000" min="1000"></label>
+        </div>
+        <label class="field" style="margin-top:12px"><span>额外请求头（可选，中转站要特殊鉴权时才填）</span>
+          <textarea class="input" id="aiHeaders" rows="2" placeholder='{"X-Api-Key":"..."}'></textarea>
+        </label>
+        <div class="row-form ai-actions">
+          <button class="btn primary" id="btnAiSave">保存配置</button>
+          <button class="btn ghost" id="btnAiTest">测试连接</button>
+          <span id="aiTestResult" class="hint ai-result"></span>
+        </div>
+      </div>
+
+      <div class="card ai-card">
+        <h3 class="card-title">日志与总览</h3>
+        <p class="hint">失败原因归类每周自动写进日志，可手动立即分析；AI 的看法已标在音源库和隔离区对应条目上，此处只做设置。</p>
+        <div class="row-form ai-actions">
+          <button class="btn" id="btnAiCluster">马上归类一次（只写日志）</button>
+          <span id="aiClusterResult" class="hint ai-result"></span>
+        </div>
+      </div>
+
+      <div class="card ai-card" id="aiFeedbackCard">
+        <h3 class="card-title">你采纳得怎么样（只读，不花 AI 额度）</h3>
+        <p class="hint">采纳率 = 你说「就按这个处理」占（处理 + 不用看）的比例，只说明你觉得 AI 的看法合不合用，<strong>「不用看」不等于 AI 判错了</strong>；自检只会标出"可能偏了"，不改任何判定。样本不够时显示"数据还不够"。</p>
+        <button class="btn ghost" id="btnAiFeedbackRefresh" type="button">刷新统计</button>
+        <div id="aiFeedbackStats" class="hint ai-result" style="margin-top:8px">加载中…</div>
+      </div>
+
+      <div class="card ai-card" id="serverFleetProfileCard">
+        <h3 class="card-title">服务端音源画像（只读，仅落盘展示）</h3>
+        <p class="hint">灌入/同步时的服务端状态快照：<strong>只统计不联动</strong>，不影响采集顺序、灌入优先级或本地判定。sync 后刷新。</p>
+        <button class="btn ghost" id="btnServerFleetRefresh" type="button">刷新画像</button>
+        <div id="serverFleetStats" class="hint ai-result" style="margin-top:8px">加载中…</div>
+      </div>
+    </section>
+
+    <!-- ===== 采集源 ===== -->
+    <section class="view" id="view-collections">
+      <header class="view-head">
+        <div><h1>采集源</h1><p class="sub">仓库清单、采集站、搜索发现与定时采集调度</p></div>
+        <div class="head-actions">
+          <button class="btn primary" id="btnSaveCfg2">保存</button>
+        </div>
+      </header>
+
+      <div class="card">
+        <h3 class="card-title">GitHub 爬取</h3>
+        <div class="grid-form">
+          <label class="field"><span>GitHub Token（可选，提升限额至 5000/小时）</span><input class="input" id="cfgToken" type="password" placeholder="ghp_xxx"></label>
+          <label class="field"><span>raw 加速镜像</span>
+            <div class="mirror-row">
+              <select class="input" id="cfgMirror">
+                <option value="auto">自动（直连优先，失败自动切换）</option>
+                <!-- 各镜像项由 JS 依后端 mirrors 动态生成（v1.9.13：新增镜像不用再改这里） -->
+                <option value="custom">自定义…（在下方填写）</option>
+              </select>
+              <button class="btn ghost" id="btnMirrorTest" type="button" title="逐个镜像实测耗时，挑最快的直接选用">测速</button>
+            </div>
+          </label>
+          <label class="field" id="rowMirrorCustom" style="display:none"><span>自定义镜像基址</span><input class="input" id="cfgMirrorCustom" type="text" placeholder="https://your-mirror.example.com"></label>
+          <label class="field"><span>爬取代理（可选）</span>
+            <div class="mirror-row">
+              <input class="input" id="cfgCrawlProxy" type="text" placeholder="http://代理地址:端口，如 http://proxy.example.com:7890">
+              <button class="btn ghost" id="btnProxyTest" type="button" title="只验证这个代理本身：CONNECT 隧道能否建立、经代理能否取到响应、耗时多少（另给一次直连对照）">测试代理</button>
+            </div>
+          </label>
+          <div class="field-row" style="margin-top:6px">
+            <span class="hint proxy-health" id="proxyHealthTip" style="width:auto;margin:0">代理状态：读取中…</span>
+            <button class="btn ghost" id="btnProxyHealthReset" type="button" hidden title="清掉熔断计数，立刻重新尝试代理（不必等冷却结束）">立即恢复代理</button>
+          </div>
+          <label class="field"><span>单仓库候选上限</span><input class="input" id="cfgMaxCand" type="number"></label>
+          <label class="field"><span>并发数（1–16）</span><input class="input" id="cfgConc" type="number" min="1" max="16"></label>
+          <label class="field"><span>下载超时 (ms)</span><input class="input" id="cfgTmo" type="number"></label>
+          <label class="field"><span>取链超时 (ms)</span><input class="input" id="cfgLinkTmo" type="number"></label>
+        </div>
+        <div class="field-row"><span class="hint" id="mirrorTestResult" style="width:auto"></span></div>
+        <div id="mirrorSpeedList" class="mirror-list" hidden></div>
+        <div class="mirror-row">
+          <button class="btn ghost" id="btnMirrorDiscover" type="button" title="实测一批公开反代域名，可用的自动加入镜像池，失效的自动剔除（直连不参与）">自动发现镜像</button>
+          <span class="hint" id="mirrorDiscoverResult" style="width:auto"></span>
+        </div>
+        <p class="hint">自动发现的镜像进入<strong>镜像池</strong>：既作为「自动」模式的兜底候选追加在候选链末尾，也会出现在上方「raw 加速镜像」下拉框的「自动发现（镜像池）」分组里，可像内置镜像一样直接固定选用。自动发现<strong>不依赖「强制代理」和「jsDelivr 加速」开关</strong>——它直接实测各镜像站点本身，勾选项不影响发现结果，无需先取消勾选。</p>
+        <div id="mirrorPoolList" class="mirror-list" hidden></div>
+        <div class="field-row">
+          <label class="field" style="min-width:280px"><span>代理策略</span>
+            <select class="input" id="cfgProxyPolicy">
+              <option value="off">关闭：任何链路都不用代理（地址保留）</option>
+              <option value="auto">自动（推荐）：第三方站点优先走代理，GitHub 走直连+镜像</option>
+              <option value="force">强制：代理排在 GitHub 候选链最前</option>
+            </select>
+          </label>
+          <label class="chk"><input type="checkbox" id="cfgUseJsdelivr"><span>jsDelivr 加速（关闭后不再使用 jsDelivr 兜底，避免 CDN 缓存旧脚本）</span></label>
+          <button class="ghost" id="btnNetTest" type="button" style="align-self:flex-start">测试网络连通</button>
+        </div>
+        <div class="field-row"><span class="hint" id="netTestResult"></span></div>
+        <div class="field-row"><span class="hint" id="proxyTestResult"></span></div>
+        <div class="field-row"><span class="hint" style="width:auto">爬取代理（格式 <code>http://host:port</code>）作用于 <strong>GitHub 爬取</strong>（仓库扫描 / 脚本与压缩包下载）<strong>和第三方站点</strong>（音源采集站 / 网页音源站 / 站外分发源）；音源检测的播放请求与灌入从不走代理。「自动」= 第三方站点优先试代理、失败自动回退直连，GitHub 始终走直连+镜像；「强制」额外把代理插到 GitHub 候选链最前；「关闭」= 任何链路都不用代理（地址仍保留）。代理连续失败 3 次会自动临时停用并按 5→10→20 分钟退避重试，状态显示在代理框下方，点「测试代理」或「立即恢复代理」可手动恢复。<strong>raw 加速镜像</strong>可下拉直接指定某一个，点「测速」会逐个实测耗时并列出结果，点结果右边的「选用」即可把最快的那个固定下来（选「自动」则由程序直连优先、失败自动切换）。测速结果为「HTTP 404」表示这条通道本身是通的、只是探针文件不在，仍可选。</span></div>
+        <div class="field-row">
+          <label class="chk"><input type="checkbox" id="cfgAutoUnsafe"><span>脚本要求 VM 模式时自动放行（有安全风险）</span></label>
+        </div>
+        <div class="field-row">
+          <label class="chk"><input type="checkbox" id="cfgQuick"><span>快速检测（首个平台可用即通过，剩余平台<strong>不测</strong>并标「未测?」——平台列只反映实测结果；要完整覆盖并参与综合排序请点「深度检测（打分）」或关闭此项）</span></label>
+          <label class="chk"><input type="checkbox" id="cfgSkipChecked"><span>跳过已检测且脚本内容未变的音源（<strong>单条手动检测与「检测选中 / 检测并灌入」始终强制重测</strong>；此项只对爬取后自动检测、巡检、定时管线等不指定条目的批量生效）</span></label>
+          <label class="chk"><input type="checkbox" id="cfgHashDedupe"><span>爬取后先做内容指纹去重（只下载算哈希、不进沙箱），检测直接跳过重复项</span></label>
+          <label class="chk"><input type="checkbox" id="cfgApiHostCheck"><span><strong>接口域名存活探测</strong>：检测时对脚本引用的后端域名做轻量探活，后端全挂的音源提前标记。默认关——开启会为每个音源多发若干请求，量大时偏慢</span></label>
+        </div>
+        <div class="field-row">
+          <label class="field"><span>批量补探：每轮最多补（条，0=不补探）</span><input class="input" id="cfgApiHostBackfillMax" type="number" min="0" max="5000"></label>
+          <label class="field"><span>补探时间预算（秒）</span><input class="input" id="cfgApiHostBackfillBudgetSec" type="number" min="5" max="3600"></label>
+        </div>
+        <div class="field-row"><span class="hint" style="width:auto">本开关是后加的，库里大量历史音源身上没有探活结果；而开着「跳过已检测」时这些音源不重新拉代码，探测不会触发，音源库的「后端N在线/失效×N」徽章就一直空着。批量补探在每轮检测收尾后单跑一段，只挑缺结果的音源（可用的优先），探满上限或达到预算即停，剩下的下一轮继续，多跑几轮自然补齐。</span></div>
+        <div class="field-row">
+          <label class="chk"><input type="checkbox" id="cfgExcludeObf"><span>每次灌入自动隔离<strong>高危混淆/反调试</strong>脚本（安全建议，依据 lx-ikun issue#8 与 NAS CPU 占用实测：音源脚本没有混淆的必要，重度混淆常用于隐藏木马/后门，<strong>空转死循环 while(!![]){}、混淆自调度定时器等反调试特征会独吞 CPU</strong>；检测与灌入阶段都会隔离，局部混淆只标注不隔离。被隔离的脚本集中在<strong>「混淆隔离」页</strong>，不确定时可先点「试跑一次」看它能不能出链接（不需要先信任），确认可信再点「信任放行」）</span></label>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">GitHub 搜索发现</h3>
+        <div class="field-row">
+          <label class="chk"><input type="checkbox" id="cfgSearchEnabled"><span><strong>开启关键词搜索发现</strong>：用下方关键词在 GitHub 搜索新仓库（按 stars 排序），作为内置 38 个种子之外的<strong>增量补充</strong>，自动收录新音源仓库（不替换种子，已收录的不会重复爬）</span></label>
+        </div>
+        <div class="grid-form">
+          <label class="field" style="grid-column:1 / -1"><span>搜索关键词（每行一个或逗号分隔）</span><textarea class="input" id="cfgSearchKeywords" rows="3" placeholder="lx 音源&#10;洛雪 音源&#10;lx-music 音源"></textarea></label>
+          <label class="field"><span>每关键词最多仓库</span><input class="input" id="cfgMaxReposPerKeyword" type="number" min="1" max="100"></label>
+          <label class="field"><span>搜索发现仓库上限</span><input class="input" id="cfgMaxSearchReposTotal" type="number" min="1" max="200"></label>
+          <label class="field"><span>最小 star 门槛（0=不限）</span><input class="input" id="cfgSearchMinStars" type="number" min="0"></label>
+        </div>
+        <div class="field-row">
+          <label class="chk"><input type="checkbox" id="cfgSearchVerify"><span><strong>内容验真</strong>：搜到的仓库逐个查文件树，确认真有音源脚本才收录（放行压缩包分发与 Release 资产分发的仓库）。关闭后只按名字/描述判断，会收录客户端、播放器、API 这类无关仓库</span></label>
+        </div>
+        <div class="field-row"><span class="hint" style="width:auto">搜索发现只在「开始爬取 / 定时爬取」时触发（定向爬取 reposOverride 不触发）。关键词越贴近「洛雪音源」语义，搜到的越准；匿名搜索限额较低，填入 GitHub Token 可提升配额。内容验真每个仓库额外消耗约 3 次 API 请求。</span></div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">定时爬取（增量发现新音源）</h3>
+        <div class="grid-form">
+          <label class="field"><span>爬取间隔（小时）</span><input class="input" id="cfgCrawlHours" type="number" min="1" max="720"></label>
+          <label class="field"><span>只爬近期更新的仓库（天，0=不限，单个「采集」同样生效）</span><input class="input" id="cfgCrawlSinceDays" type="number" min="0" max="365"></label>
+        </div>
+        <div class="field-row">
+          <label class="chk"><input type="checkbox" id="cfgCrawlOn"><span>启用定时爬取（按上面的间隔自动增量爬取）</span></label>
+          <label class="chk"><input type="checkbox" id="cfgCrawlAutoImport"><span><strong>爬取结束后自动灌入</strong>（爬完先检测新音源，再把可用的灌到「灌入目标」账号）</span></label>
+        </div>
+        <p class="hint"><strong>「启用定时爬取」就是定时爬取的总开关</strong>：勾上后，软件运行期间后台每分钟核对一次「距上次爬取是否已够间隔」（判据就是上面填的小时数），够了才真正开跑。所以设 2 天就是<strong>每 2 天跑一次</strong>，<strong>实际触发比设定间隔最多晚 1 分钟</strong>——「每分钟」只是核对节奏，不是爬取频率，两者不冲突；同时<strong>软件必须保持运行</strong>，关掉软件就不会跑。下面的「自动灌入」依赖它，上面没勾时不会触发。</p>
+        <p class="hint">勾了「爬取结束后自动灌入」后，每轮定时任务变成全自动三连：<strong>增量爬取 → 检测新增/内容变化的音源 → 把通过检测的灌入「灌入目标」账号</strong>。灌入目标与手动「检测并灌入」完全一致（设置里勾了「参与批量灌入」的账号，一个都没勾则用当前选中账号）；已经灌好的不会重复灌，脚本自检名字等保护规则照常生效。全过程在「运行日志」里以「定时」模块记录，可随时点停止按钮中断。</p>
+        <p class="hint">定时爬取为<strong>增量模式</strong>：同时读取仓库<strong>文件树</strong>与 <strong>Releases 资产</strong>（lx-ikun-music-sources 等仓库只把音源发在 release 里，旧版本不读 release 永远抓不到）；zip 压缩包自动下载解压。已抓取的按 blob sha / 资产标识判重<strong>跳过不重抓</strong>；内容有变化的标记「有更新」并重置检测结果，重新检测后灌入时按上面「灌入规则」卡片处理同名旧版（LX 里上传同名音源必须先删旧的，需要替换时猎手自动完成这两步；删除会触发服务端短暂重载，批量替换时留意服务端负载）。</p>
+        <p class="hint"><strong>时间窗</strong>：设为 60 表示只爬 60 天内有「新提交或新发布 Release」的仓库（既无提交又无新发布的静默仓库整仓跳过，省 GitHub 配额），新发布的 release 资产也只收时间窗内的；<strong>树内文件不受此限制</strong>——活跃仓库里老文件的变更仍靠内容判重发现。填 0 关闭。</p>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">仓库清单（全部可管理）</h3>
+        <p class="hint">内置 38 个 + 你追加的 + 搜索发现的，<strong>全部可勾选「禁用」（本次不爬）或「删除」</strong>。删掉的内置仓库点「恢复默认仓库」即可找回。</p>
+        <div class="field-row">
+          <label class="chk"><input type="checkbox" id="cfgCrawlLatestOnly"><span><strong>同组音源只保留最新版</strong>：文件名相同、只差结尾版本号的脚本归为一组（如 <code>xinghai-music-sourcev2.3.1.js … v2.3.17.js</code>），每组只收一个，旧版本不下载也不入库。判定时<strong>以页面表格标注的版本号与更新时间为准</strong>，其次看文件名里的版本号，最后用文件更新时间兜底；页面版本与文件名不一致时以页面为准（真站出现过文件名写 v2.3.17、实际是 v3.2.17）。一组内既分不出版本也分不出时间的，全部保留，交给内容指纹去重裁决。</span></label>
+        </div>
+        <p class="hint" style="margin-top:2px">这是<strong>全局采集偏好</strong>：手动「爬取仓库」、定时爬取、自动流水线、网页音源站采集都读这个开关，并非只对定时任务生效；取消勾选后，任何来源的多版本候选都会完整保留。</p>
+        <div class="field-row" style="margin:6px 0">
+          <input class="input" id="repoSearch" type="text" placeholder="搜索仓库：按仓库名 / owner / 网址 过滤…">
+          <span class="hint" id="repoSearchCount" style="margin-left:8px"></span>
+        </div>
+        <div id="repoAiPendingBox" style="margin-top:10px"></div>
+        <div id="repoList" class="repo-list"></div>
+        <div class="repo-add">
+          <input class="input" id="repoAddInput" type="text" placeholder="添加仓库：owner/repo 或网页音源站网址（https://…），可多行 / 逗号批量">
+          <button class="btn btn-sm" id="btnAddRepo">添加</button>
+          <button class="btn btn-sm ghost" id="btnRestoreRepos">恢复默认仓库</button>
+          <button class="btn btn-sm ghost" id="btnPruneNonSource" title="逐个验真清单里的非内置仓库，把播放器/客户端/管理器等非音源仓库移出清单，并删除它们贡献的脚本">清理非音源仓库脚本</button>
+          <button class="btn btn-sm ghost" id="btnPruneAi" title="按 AI 已有的语义判定（仅在你开启 AI 复检并跑过冷启动预判后有结果）评估哪些仓库像非音源；未开启自动拉黑时只列出建议，开启后仍要三重旁证+门控全过才自动拉黑">让 AI 评估非音源仓库</button>
+          <button class="btn btn-sm danger-ghost" id="btnClearDiscovered">清除搜索发现的仓库</button>
+        </div>
+        <p class="hint" style="margin-top:4px">除 GitHub 仓库外，也支持粘贴<strong>任意挂音源脚本的网页地址</strong>（如 <code>https://zrcdy.dpdns.org/lx/vers.php</code> 这类「插件下载中心」页面）：爬取时抓取页面里的 .js 直链，逐个甄别后入库。网页站不消耗 GitHub API 配额。列表里显示「网页」标记。</p>
+        <div id="blockedBox" style="margin-top:10px"></div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">站外分发源（Pages / 自建域名 / 直链）</h3>
+        <p class="hint">有些作者不把音源放在 GitHub 仓库里，而是由 CI 部署到 Cloudflare Pages、GitHub Pages、自建域名或对象存储（Git 树里看不到 .js，旧采集口径判死属口径边界，不是仓库失效）。把<strong>直链脚本地址</strong>、<strong>分发首页</strong>或<strong>压缩包地址</strong>加到这里即可采集：直链直接验真入库，首页同时认 <code>href/src</code> 链接和页面上以纯文本给出的导入地址，压缩包解压后挑真音源脚本。验真闸门与 GitHub 通道完全一致（宿主插件/适配层判死、<code>plugin.json</code> 安装包拒收、疑似度 ≥4），不消耗 GitHub API 配额。</p>
+        <div id="externalList" class="repo-list"></div>
+        <div class="repo-add">
+          <input class="input" id="externalAddInput" type="text" placeholder="添加站外源：https://xxx.pages.dev/lx.js 或首页 / .zip 地址">
+          <button class="btn btn-sm" id="btnAddExternal">探测并添加</button>
+          <button class="btn btn-sm" id="btnCrawlExternals">立即采集全部</button>
+        </div>
+        <p class="hint" style="margin-top:6px">添加前会先下载验真，不是音源不让加。启用后<strong>全量爬取 / 定时爬取 / 行级「采集」自动带上</strong>；「立即采集全部」只跑这些 URL，不碰 GitHub 配额。移除只移出清单，已采回的音源保留在库里。</p>
+        <p class="hint" style="margin-top:2px"><strong>时间窗口径</strong>：站外源没有 Git 提交/发布时间，设了「只爬近期更新的仓库（N 天）」时按<strong>响应体指纹是否变化</strong>判定——内容没变就当「N 天内没有新音源」整源跳过，内容变了才采，首次采集一律放行；N=0 则每轮全采。首页里同组多版本直链照旧按「同组音源只保留最新版」开关处理，直链本身天然只有一版。</p>
+      </div>
+
+      <div class="card">
+        <div class="card">
+          <h3 class="card-title">采集特征库（非音源脚本不采集）</h3>
+          <p class="hint">候选路径/文件名含以下关键词的<strong>不采集</strong>（子串匹配、忽略大小写），每行一条。内置「示例音源/插件/模板」等；判定「缺少洛雪音源特征」的非音源脚本会<strong>自动入册</strong>（上限 300 条），误加的直接删行即可。改动随「保存设置」生效。</p>
+          <textarea class="input" id="cfgCrawlerBlockPatterns" rows="6" style="width:100%;font-family:monospace" placeholder="示例音源&#10;插件"></textarea>
+        </div>
+        <h3 class="card-title">音源采集站</h3>
+        <p class="hint">把第三方音源筛选站（lxhub 类）挂进来，lx-hunter 直接上去把<strong>站点实测可用</strong>的音源采回来。站点类型自动识别（deerwan 系 / zlyon 系），判重走站点自带的 sha256 —— 与 lx-hunter 内容指纹同算法，<strong>无需下载脚本即可去重</strong>；只有真正新增的条目会在检测 / 巡检时才下载一次。站点判定为可用的先入库，本地检测与巡检负责复检。</p>
+        <div id="hubList" class="repo-list"></div>
+        <div class="repo-add">
+          <input class="input" id="hubAddInput" type="text" placeholder="添加采集站：https://lxhub.example.com 或 .../data.json">
+          <button class="btn btn-sm" id="btnAddHub">探测并添加</button>
+          <button class="btn btn-sm" id="btnSyncHubs">立即采集</button>
+        </div>
+        <p class="hint">添加时会先探测站点（识别类型 + 统计可用条数），失败会给出原因。采集结果按站点分别统计，可在上方列表里看到「上次采集」。<strong>推荐站点</strong>：<code>https://lxhub.lllh.de</code>（原版站）、<code>https://zlyon.github.io/lx-hub</code>（每日实测演示站）。</p>
+      </div>
+
+    </section>
+
+    <!-- ===== 设置 ===== -->
+    <section class="view" id="view-settings">
+      <header class="view-head">
+        <div><h1>设置</h1><p class="sub">连接自建 LX MUSIC 服务、灌入与巡检规则、数据管理</p></div>
+        <div class="head-actions">
+          <button class="btn primary" id="btnSaveCfg">保存</button>
+          <button class="btn" id="btnTestConn">测试连接</button>
+        </div>
+      </header>
+
+      <div class="card">
+        <h3 class="card-title">服务平台账号</h3>
+        <p class="hint">可配置多个平台、多个账号（如自建 LX Server、Geelonn LX Server、Songloft 内 lxmusic 插件、MusicSync）。<b>同步 / 巡检 / 撤回 / 公共音源清理 / 已灌入列表只作用于「当前选中账号」；只有灌入可以多选</b>——在账号详情里勾「参与批量灌入」后，灌入会同时打进所有勾了的账号（同名音源会对比哪边可用平台更多，留多的那个）。灌入记录按平台分账号保存。点账号右侧「设为当前」即可切换。</p>
+        <div id="platformList" class="acct-list"></div>
+        <button class="btn" id="btnAddAccount">+ 添加账号</button>
+        <div class="card account-form" id="accountForm" hidden>
+          <h4 class="card-title">账号详情</h4>
+          <div class="grid-form">
+            <label class="field"><span>平台类型</span>
+              <select class="input" id="accType">
+                <option value="lxserver">LX Server（自建服务）</option>
+                <option value="geelonn">Geelonn LX Server（gefl24/lxserver）</option>
+                <option value="songloft">Songloft（lxmusic 插件）</option>
+                <option value="musicsync">MusicSync（多用户同步）</option>
+                <option value="subsonic">Subsonic 桥接（lx-harbor 内置 / 外部）</option>
+              </select>
+            </label>
+            <label class="field"><span>账号名称</span><input class="input" id="accName" placeholder="如：家里 NAS / 备用机 / 主账号"></label>
+            <label class="field"><span>服务地址</span><input class="input" id="accUrl" placeholder="http://地址:端口"></label>
+            <label class="field"><span>用户名</span><input class="input" id="accUser" placeholder="灌入落点：留空或 default＝公开源；填账号名＝该账号私有列表"></label>
+            <label class="field"><span>密码</span><input class="input" id="accPwd" type="password" placeholder="LX Server 填 frontend.password；Geelonn/Songloft/MusicSync 填网页登录密码"></label>
+            <label class="field"><span>登录账号</span><input class="input" id="accLogin" placeholder="仅 Geelonn 需要；留空默认 admin"></label>
+            <label class="field"><span>超时 (ms)</span><input class="input" id="accTmo" type="number" placeholder="25000"></label>
+          </div>
+          <p class="hint" id="accHint"></p>
+          <div class="field-row">
+            <label class="chk"><input type="checkbox" id="accBatch"><span><strong>参与批量灌入</strong>（勾了才会被「灌入选中的音源 / 灌入全部可用」以及「定时爬取后自动灌入」同时灌入；一个都不勾时只灌当前选中账号）</span></label>
+            <label class="chk"><input type="checkbox" id="accEnableAfter"><span><strong>灌入后自动启用</strong>（按账号设置：适合「巡检确认可用后再启用」的服务端就不勾；不勾 = 停用落地。未手动保存过时跟随灌入规则里的全局开关）</span></label>
+          </div>
+          <div class="row-form">
+            <button class="btn primary" id="btnAccSave">保存账号</button>
+            <button class="btn" id="btnAccTest">测试连接</button>
+            <button class="btn ghost" id="btnAccCancel">取消</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">访问账号（登录）<span class="data-block-sub" style="margin-left:8px">仅 Web/Docker 版</span></h3>
+        <p class="hint" id="authCardHint">未登录时所有功能不可用。首个注册的账号自动成为管理员；管理员可在下方添加 / 删除账号。桌面版（Electron）本地使用，不需要登录。</p>
+        <div id="userList" class="acct-list"></div>
+        <div class="repo-add" id="userAddRow" hidden>
+          <input class="input" id="userNewName" type="text" placeholder="新账号名（2–32 位字母数字下划线中文）" style="max-width:280px">
+          <input class="input" id="userNewPwd" type="password" placeholder="密码（至少 6 位）" style="max-width:220px">
+          <label class="chk inline" style="white-space:nowrap"><input type="checkbox" id="userNewAdmin"><span>管理员</span></label>
+          <button class="btn btn-sm" id="btnUserAdd">添加账号</button>
+        </div>
+        <div class="row-form" style="margin-top:8px">
+          <button class="btn ghost" id="btnPwdOpen" hidden>修改我的密码</button>
+          <button class="btn ghost" id="btnLogout" hidden>退出登录</button>
+        </div>
+        <div class="card account-form" id="pwdForm" hidden>
+          <h4 class="card-title">修改我的密码</h4>
+          <div class="grid-form">
+            <label class="field"><span>原密码</span><input class="input" id="pwdOld" type="password"></label>
+            <label class="field"><span>新密码（至少 6 位）</span><input class="input" id="pwdNew" type="password"></label>
+          </div>
+          <div class="row-form">
+            <button class="btn primary" id="btnPwdChange">修改密码</button>
+            <button class="btn ghost" id="btnPwdCancel">取消</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">灌入规则（同名音源怎么处理）</h3>
+        <div class="field-row">
+          <label class="chk"><input type="checkbox" id="cfgReplaceSame"><span>同名且无法判定是否同一音源时，<strong>自动替换服务端旧版</strong>（先删后传；关闭则改名并存上传）</span></label>
+        </div>
+        <div class="field-row">
+          <label class="chk"><input type="checkbox" id="cfgEnableAfter"><span>灌入后自动启用</span></label>
+          <label class="chk"><input type="checkbox" id="cfgSkipUnusable"><span>跳过本地检测未通过的音源</span></label>
+        </div>
+        <p class="hint">灌入时会拿<strong>本地这一份</strong>和<strong>服务端同名的那个</strong>按顺序比对，前 6 条是<strong>硬规则</strong>（不可配置，全部为了「不越换越差」），只有 6 条都判不出来时才轮到上面那个勾选项兜底：</p>
+        <ol class="rules">
+          <li><strong>同名同内容</strong> → 不重传，直接标记「已灌入」（能拿到脚本正文的平台按内容指纹比，拿不到才退回比字节长度）</li>
+          <li><strong>本地实测 0 个可用平台</strong> → 保留服务端那条，不替换（本地挂掉 ≠ 服务端不能用）</li>
+          <li><strong>服务端那条可用平台更多</strong> → 保留服务端（哪个平台可用多用哪个）</li>
+          <li><strong>两边版本号都能解析</strong> → 版本高的赢：本地更高就删旧装新，否则保留服务端</li>
+          <li><strong>两边平台完全不重叠</strong> → 判定为两个无关脚本撞了名 → 改名并存，不删旧的</li>
+          <li><strong>同名且平台有重叠</strong> → 判定为同一音源的新版本 → 删旧装新</li>
+          <li><strong>信息不足（上面 6 条都判不出来）</strong> → 看<strong>本卡片第一个勾选项</strong>：勾了 = 删旧装新，没勾 = 改名并存</li>
+        </ol>
+        <p class="hint">注意「自动替换服务端同名旧版」<strong>只在第 7 条生效</strong>，它不是「所有同名都替换 —— 前 6 条命中哪条就按哪条走。另外：名字不作为服务端主键的平台（MusicSync）同名本来就能共存，第 5、7 条会直接新增为独立条目，不做无意义的改名。</p>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">健康巡检（已灌入音源定期重测）</h3>
+        <div class="grid-form">
+          <label class="field"><span>巡检间隔（小时）</span><input class="input" id="cfgPatrolHours" type="number" min="1" max="720"></label>
+          <label class="field"><span>失败后的重试间隔（分钟）</span><input class="input" id="cfgPatrolRetryMinutes" type="number" min="1" max="1440" step="1"></label>
+        </div>
+        <div class="field-row">
+          <label class="chk"><input type="checkbox" id="cfgPatrolOn"><span>启用定时巡检（按上面的间隔自动重测已灌入音源）</span></label>
+          <label class="chk"><input type="checkbox" id="cfgPatrolDisable"><span>巡检失效的音源自动禁用（脚本被删/五平台全部取链失败才判定，网络抖动不误杀）</span></label>
+          <label class="chk"><input type="checkbox" id="cfgPatrolAutoDelete"><span>巡检连续失效达阈值<strong>自动删除音源</strong>（从服务端+本地一并移除；本地未灌入服务端的源只禁用不删）</span></label>
+          <label class="field inline"><span>自动删除所需连续失效次数</span><input class="input" id="cfgPatrolDeleteAfter" type="number" min="1" max="20" step="1"></label>
+          <label class="field inline"><span>自动禁用所需连续失效次数</span><input class="input" id="cfgPatrolDisableAfter" type="number" min="1" max="20" step="1"></label>
+          <label class="chk"><input type="checkbox" id="cfgAutoFollowUpdate"><span><strong>脚本更新信号追更</strong>（脚本取链响应里自带 updateMsg/updateUrl 时——即 lxserver 显示「有新版本啦」的那类提示——自动拉取新版脚本入库，走混淆闸门/检测/同名裁决全套；内容已在库则跳过）</span></label>
+          <label class="field inline"><span>追更策略</span>
+            <select class="input" id="cfgAutoFollowPolicy">
+              <option value="all">全部（现状）</option>
+              <option value="substantive">仅实质更新（按更新说明自动过滤纯催更、群号验证码、广告引流，只追写明修复或新功能的版本）</option>
+              <option value="off">关闭</option>
+            </select>
+          </label>
+          <label class="chk"><input type="checkbox" id="cfgAutoDeepDuels"><span><strong>同名并存自动深检</strong>（检测收尾发现同名并存组（≥2 条非废弃同名、组内有深检不完整者）时，自动跑 full 深检把 quick 证据升级成完整证据，让去重裁决收敛——同名条目不再长期并存；预算单条 20s / 整轮 3 分钟 / 上限 20 条）</span></label>
+          <label class="chk"><input type="checkbox" id="cfgAutoTrustObf"><span><strong>重度混淆脚本自动信任</strong>（规则制：无硬特征 + 沙箱实测外联域名全部为音乐生态白名单 → 检测后自动放行，不再需要人工点信任；硬特征条目永远保持隔离，内容更新自动重新隔离）</span></label>
+          <label class="field inline"><span>额外信任的外联域名（逗号分隔，子串匹配）</span><input class="input" id="cfgTrustedObfDomains" placeholder="例：api.my-music.example.com, cdn2.myhost.cn"></label>
+        </div>
+        <p class="hint"><strong>「自动信任」的局限如实说明</strong>：沙箱实测只能覆盖检测当轮的行为，混淆脚本可以设计成特定条件下才连坏域名——自动信任是初筛自动化而非安全结论。自动放行的条目在隔离日志与音源条目上都打了 <code>obfAutoTrust</code> 标注，随时可「取消信任」。白名单外域名（如 lx-source 系的 zddyr.top / wwwweb.top）会保持隔离并在条目上注明原因，确认安全后把域名加进上面的额外信任清单即可自动放行。</p>
+        <p class="hint"><strong>「自动禁用」先于「自动删除」发生</strong>：连续失效次数先到「禁用阈值」就把源在服务端停用（可随时手动恢复），继续失效到「删除阈值」且勾了自动删除才移除。因此<strong>禁用次数应 ≤ 删除次数</strong>，否则源会没被禁用就直接被删。</p>
+        <p class="hint"><strong>「启用定时巡检」就是定时巡检的总开关</strong>：勾上后，软件运行期间后台每分钟核对一次「距上次巡检是否已够间隔」，够了才真正开跑 —— <strong>实际触发比设定间隔最多晚 1 分钟</strong>，且<strong>软件必须保持运行</strong>。</p>
+        <p class="hint">巡检覆盖「本工具灌入」及「同步纳入的本地候选」音源（服务端原生音源无本地脚本，自动跳过）；网络抖动不会误杀，恢复可用的会自动重新启用。也可在「已灌入」页随时手动巡检。</p>
+        <p class="hint"><strong>私人音源与普通源同等待遇</strong>：用「导入单个音源」加入的个人脚本也会参与巡检、去重裁决与 AI 复检，连续失效同样会按上面的阈值自动禁用/删除。「私人」徽章只标识来源，不代表任何豁免。<strong>想让某条私人源永不被自动删除</strong>：在音源库里点它名字旁的「＋保留」按钮，设成后巡检失效只禁用、不删除（其它待遇不变）；不设就与普通源完全一样。</p>
+        <p class="hint"><strong>推送服务端没开时，不会再一分钟试一次</strong>：巡检第一步要读服务端音源列表，连不上就整轮失败；旧版失败后不记录「已经试过」，于是每分钟核对都算「到期」，日志被失败刷满。现在失败后按上面的「失败后的重试间隔」退避（默认 15 分钟，最久不超过巡检间隔），日志会写明下次重试时间。巡检只<strong>重测</strong>已灌入的音源，不会灌入新音源；不需要自动巡检就直接取消勾选「启用定时巡检」。</p>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">数据</h3>
+
+        <div class="data-block">
+          <div class="data-block-title">音源库</div>
+          <div class="row-form">
+            <button class="btn ghost" id="btnImport">导入音源库（合并检测结果）</button>
+            <button class="btn ghost" id="btnImportSingle" title="选择一个 .js 音源脚本文件导入音源库，自动标记「私人音源」：与普通源同等待遇（参与巡检、去重与 AI 复检），可手动检测 / 灌入">导入单个音源（标记私人）</button>
+            <button class="btn ghost" id="btnExportUsable" title="把「检测可用」的音源（含检测结果与内容指纹）导出为 JSON，可导入到其他机器或直接灌入">导出有效音源</button>
+            <button class="btn danger-ghost" id="btnClearDb">清空音源库</button>
+            <button class="btn ghost" id="btnOpenData" style="margin-left:auto">打开数据目录</button>
+          </div>
+          <p class="hint" style="margin-top:4px">「导入单个音源」适合收录你自己收藏的脚本：导入后在音源库列表显示「私人」徽章，可直接检测 / 灌入；同名重复导入视为更新（内容没变则保留原检测结果）。</p>
+
+          <div class="data-block-title" style="margin-top:12px">手动删除音源<span class="data-block-sub">在「音源库」工具栏勾选条目后点「删除选中」</span></div>
+          <div class="row-form">
+            <span class="muted" id="deletedInfo" title="被手动删除的音源会记入名单，后续自动爬取 / 采集站不再把它们加回来">删除记录：读取中…</span>
+            <button class="btn ghost" id="btnClearDeleted" title="清除名单后，这些音源可以在下一次自动爬取时重新被收录">清除删除记录</button>
+          </div>
+          <p class="hint" style="margin-top:4px">「删除选中」只移除本地音源库里的条目，<strong>不会删除已灌入到服务平台上的脚本</strong>（要撤掉请用「已灌入」页的删除）。被删条目会暂时记入名单，避免下一轮自动采集立刻加回；清除名单后重新爬取、或导入含该条目的音源库 JSON，即可恢复。</p>
+        </div>
+
+        <div class="data-block">
+          <div class="data-block-title">配置搬家<span class="data-block-sub">导出为 JSON 文件备份；导入按内容合并，不覆盖本机已有配置</span></div>
+          <div class="data-grid">
+            <div class="dg-row">
+              <div class="dg-name">仓库清单</div>
+              <div class="dg-desc">爬取范围（内置 + 追加 + 搜索发现，含启停状态）</div>
+              <div class="dg-ops">
+                <button class="btn sm ghost" id="btnReposExport">导出</button>
+                <button class="btn sm ghost" id="btnReposImport">导入</button>
+              </div>
+            </div>
+            <div class="dg-row">
+              <div class="dg-name">音源采集站</div>
+              <div class="dg-desc">挂接的采集站地址与采集状态（按网址去重合并，不覆盖已有统计）</div>
+              <div class="dg-ops">
+                <button class="btn sm ghost" id="btnHubsExport">导出</button>
+                <button class="btn sm ghost" id="btnHubsImport">导入</button>
+              </div>
+            </div>
+            <div class="dg-row">
+              <div class="dg-name">raw 加速镜像</div>
+              <div class="dg-desc">镜像池（自动发现结果）与当前选中的镜像 / 自定义基址</div>
+              <div class="dg-ops">
+                <button class="btn sm ghost" id="btnMirrorsExport">导出</button>
+                <button class="btn sm ghost" id="btnMirrorsImport">导入</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <details class="data-more">
+          <summary>说明与便携模式</summary>
+          <p class="hint">音源库导出在「音源库」页工具栏（范围可选），这里「导出有效音源」可一键导出全部检测可用项。导出文件含检测结果（含内容指纹），换机器后先「爬取仓库」入库再导入，即可按内容指纹补齐检测结果，无需重跑检测。仓库 / 采集站 / 镜像三类的导出文件互相独立。</p>
+          <p class="hint"><strong>便携模式（数据与软件同目录）</strong>：便携单文件版首次运行后，数据（音源库 / 配置 / 已灌入记录）会自动存放在 exe 同级的 <code>userData</code> 目录里。换电脑时<strong>把 exe 和它旁边的 userData 文件夹一起拷贝</strong>即可，数据不丢；旧位置（系统用户目录）的数据会在首次便携运行时自动迁移过去，原文件保留作备份。若软件目录不可写（如装在 Program Files），自动回退系统用户目录。</p>
+        </details>
+      </div>
+    </section>
+
+    <!-- ===== 日志 ===== -->
+    <section class="view" id="view-logs">
+      <header class="view-head">
+        <div><h1>运行日志</h1><p class="sub">实时任务输出</p></div>
+        <div class="head-actions">
+          <button class="btn ghost" id="btnClearLogs">清空</button>
+        </div>
+      </header>
+      <div class="card log-toolbar">
+        <label class="lb-item">模块
+          <select class="input" id="logFilterModule">
+            <option value="">全部</option>
+          </select>
+        </label>
+        <label class="lb-item">关键词
+          <input class="input" id="logFilterText" placeholder="源名 / 任意文本" style="width:160px">
+        </label>
+        <label class="lb-item">级别
+          <select class="input" id="logFilterLevel">
+            <option value="">全部</option>
+            <option value="info">info</option>
+            <option value="warn">warn</option>
+            <option value="error">error</option>
+          </select>
+        </label>
+        <button class="btn ghost" id="btnAiClusterLog" title="马上把失败原因归类一次，结果只写进运行日志，不改音源状态">✦马上归类一次失败原因（只写日志）</button>
+        <label class="chk lb-item"><input type="checkbox" id="logAutoRefresh" checked><span>自动刷新（进入本页后每 5 秒拉取新日志）</span></label>
+        <span class="lb-hint" id="logShownCount"></span>
+      </div>
+      <div class="card">
+        <div class="logs" id="logBox"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- 登录层（v1.10.0，仅 Web/Docker 版）：未登录时盖住整个应用 -->
+<div class="auth-layer" id="authLayer" hidden>
+  <div class="auth-box">
+    <div class="auth-logo">港</div>
+    <h2 class="auth-title">音源港湾 · lx-harbor</h2>
+    <p class="auth-ver" id="authVer"></p>
+    <!-- 登录 -->
+    <div id="authLoginBox">
+      <label class="field"><span>账号</span><input class="input" id="authName" autocomplete="username"></label>
+      <div class="field"><span>密码</span><span class="pwd-wrap"><input class="input" id="authPwd" type="password" autocomplete="current-password"><button type="button" class="pwd-eye" id="authPwdEye" title="显示密码">👁</button></span></div>
+      <button class="btn primary" id="btnAuthLogin" style="width:100%">登录</button>
+    </div>
+    <!-- 首次使用：注册管理员 -->
+    <div id="authRegBox" hidden>
+      <p class="hint">首次使用：先创建管理员账号（之后可在设置页添加更多账号）。</p>
+      <label class="field"><span>管理员账号</span><input class="input" id="regName" autocomplete="username"></label>
+      <label class="field"><span>密码（至少 6 位）</span><input class="input" id="regPwd" type="password" autocomplete="new-password"></label>
+      <button class="btn primary" id="btnAuthReg" style="width:100%">创建并进入</button>
+    </div>
+    <p class="auth-err" id="authErr" hidden></p>
+  </div>
+
+  <!-- 登录背景：预设配色 + 自定义图片（偏好只存在本浏览器，见 auth-bg.js） -->
+  <button class="auth-bg-toggle" id="btnAuthBg" type="button" title="更换登录背景" aria-expanded="false">
+    <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+      <rect x="3" y="4" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/>
+      <circle cx="8.5" cy="9.5" r="1.7" fill="currentColor"/>
+      <path d="M4 17.5 9 13l3.5 3 3-2.5 4.5 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+    </svg>
+    <span>更换背景</span>
+  </button>
+  <div class="auth-bg-panel" id="authBgPanel" hidden>
+    <div class="auth-bg-head">
+      <strong>登录背景</strong>
+      <button class="auth-bg-x" id="btnAuthBgClose" type="button" title="关闭" aria-label="关闭">×</button>
+    </div>
+    <p class="auth-bg-tip">挑一套配色，或用自己的图片。设置只保存在当前浏览器，不影响其他人。</p>
+    <div class="auth-bg-swatches">
+      <button type="button" class="auth-bg-swatch sw-aurora" data-bg="aurora" aria-pressed="false"><i></i><span>极光</span></button>
+      <button type="button" class="auth-bg-swatch sw-dawn" data-bg="dawn" aria-pressed="true"><i></i><span>暖阳</span></button>
+      <button type="button" class="auth-bg-swatch sw-mint" data-bg="mint" aria-pressed="false"><i></i><span>青碧</span></button>
+      <button type="button" class="auth-bg-swatch sw-night" data-bg="night" aria-pressed="false"><i></i><span>星夜</span></button>
+      <button type="button" class="auth-bg-swatch sw-plain" data-bg="plain" aria-pressed="false"><i></i><span>纯净</span></button>
+    </div>
+    <!-- 我的背景：填过的地址/上传的图都留在这里，点一行即切换（见 auth-bg.js） -->
+    <div class="auth-bg-lib">
+      <div class="auth-bg-lib-head">
+        <button class="auth-bg-lib-toggle" id="btnAuthBgLib" type="button" aria-expanded="true" aria-controls="authBgLibBody">
+          <svg class="chev" viewBox="0 0 24 24" width="11" height="11" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>我的背景</span>
+          <span class="auth-bg-count" id="authBgCount">0</span>
+        </button>
+        <span class="auth-bg-usage" id="authBgUsage"></span>
+      </div>
+      <div class="auth-bg-lib-body" id="authBgLibBody">
+        <div class="auth-bg-list" id="authBgList" role="group" aria-label="已保存的登录背景"></div>
+        <p class="auth-bg-empty" id="authBgEmpty">还没有保存的背景，点下面的「添加背景」上传一张或填个地址。</p>
+        <p class="auth-bg-more" id="authBgMore" hidden></p>
+        <div class="auth-bg-add">
+          <button class="auth-bg-add-toggle" id="btnAuthBgAdd" type="button" aria-expanded="false" aria-controls="authBgAddBody">＋ 添加背景</button>
+          <div class="auth-bg-add-body" id="authBgAddBody" hidden>
+            <label class="auth-bg-label" for="authBgName">名称</label>
+            <input class="input" id="authBgName" type="text" maxlength="40" placeholder="可留空，默认用域名或文件名" autocomplete="off" spellcheck="false">
+            <label class="auth-bg-label" for="authBgFile">本地图片</label>
+            <input class="auth-bg-file" type="file" id="authBgFile" accept="image/*">
+            <label class="auth-bg-label" for="authBgUrl">图片地址或随机图接口</label>
+            <input class="input" id="authBgUrl" type="url" placeholder="https://example.com/random.php?type=bg" autocomplete="off" spellcheck="false">
+            <p class="auth-bg-note">支持带参数的随机图接口与跳转地址，每次打开登录页自动换一张。本地图片会自动压缩后存在本浏览器，最多 6 张。</p>
+            <div class="auth-bg-ops">
+              <button class="btn sm" type="button" id="btnAuthBgApply">添加并应用</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="auth-bg-ops auth-bg-foot">
+      <button class="btn sm ghost" type="button" id="btnAuthBgNext">换一张</button>
+      <button class="btn sm ghost" type="button" id="btnAuthBgReset">恢复默认</button>
+    </div>
+    <p class="auth-bg-msg" id="authBgMsg"></p>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+<script src="sorters.js?v=30"></script>
+<script src="sourceLabel.js?v=1"></script>
+<script src="web-bridge.js?v=61"></script>
+<script src="app.js?v=104"></script>
+</body>
+</html>

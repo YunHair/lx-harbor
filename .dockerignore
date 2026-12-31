@@ -1,0 +1,17 @@
+.git
+.github
+node_modules
+data
+.tmp-e2e
+.tmp-*
+*.log
+*.tar
+dist
+build
+shot-*.png
+docs
+test
+tests/*
+!tests/eval-cases
+.env
+.env.*

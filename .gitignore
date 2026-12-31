@@ -1,0 +1,11 @@
+node_modules/
+data/
+.tmp-e2e/
+.tmp-*/
+*.log
+.env
+.DS_Store
+Thumbs.db
+
+# 测试运行产物（tests/tools/run-tests.js 生成）
+tests/tools/.last-test-result.txt

@@ -1,0 +1,41 @@
+lx-harbor — combined derivative of two upstream projects
+
+This project merges and extends the following works:
+
+1. lx-hunter
+   Source: https://github.com/zues0077/lx-hunter
+   License: GPL-3.0-or-later (see docs/licenses/lx-hunter.LICENSE)
+   Used as the base for the Web workbench, GitHub crawler, sandboxed source
+   checker, import/patrol logic and platform adapters under src/core,
+   src/server, src/renderer and tests/.
+
+2. lx-subsonic-bridge
+   Source: https://github.com/NoJx98/lx-subsonic-bridge
+   License: MIT (see docs/licenses/lx-subsonic-bridge.LICENSE)
+   Used as the base for the LX Music source runtime, Subsonic-compatible API,
+   search providers, audio proxy, debug UI and account store under src/bridge/.
+
+Modifications by lx-harbor contributors (2026):
+
+- Added src/core/services/subsonic.js, a first-class Subsonic bridge target
+  adapter for the hunter import pipeline.
+- Added src/bridge/source-manager.mjs and control-api.mjs, exposing a unified
+  source install/remove/enable/platform-toggle control surface, with state
+  persisted in the source directory.
+- Extended the bridge runtime to honor per-script enabled flags and per-platform
+  disable lists.
+- Added the unified single-process/single-port entrypoint server.mjs, which
+  embeds the bridge runtime and serves/proxies the hunter workbench.
+- Added an automatic built-in Subsonic target account seeded on first run,
+  authenticated via an in-memory loopback token instead of a stored password.
+- Added a one-click crawl → sandbox check → batch import pipeline action and
+  corresponding UI entry.
+- Added container packaging, integration tests and CI/CD for GHCR publishing.
+- Fixed src/core/net.js readText(); the upstream timeout AbortController was
+  never wired to the response body, so a stalled mirror could hang imports.
+
+The combined work is distributed under GPL-3.0-or-later because it incorporates
+GPL-3.0-or-later code from lx-hunter. The MIT-licensed portion retains its
+original terms. This project does not ship third-party LX Music source scripts
+in its runtime or container image; the .js files kept under tests/fixtures/ are
+test-only fixtures inherited from the upstream lx-hunter test suite.

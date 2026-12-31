@@ -1,0 +1,164 @@
+name: Test, build and publish lx-harbor
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: lx-harbor-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE_NAME: ghcr.io/yunhair/lx-harbor
+
+jobs:
+  test:
+    name: Unit and integration tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run bridge end-to-end tests
+        run: node test/bridge/bridge.test.mjs
+
+      - name: Run lx-harbor unified integration tests
+        run: node test/harbor.test.mjs
+
+  docker:
+    name: Build, push and smoke-test image
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract image metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,prefix=sha-,format=short
+
+      - name: Build and push multi-arch image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Pull published image
+        run: |
+          for i in $(seq 1 12); do
+            if docker pull "${IMAGE_NAME}:latest"; then exit 0; fi
+            echo "GHCR 尚未就绪，5 秒后重试 ($i/12)…"
+            sleep 5
+          done
+          echo "无法拉取 ${IMAGE_NAME}:latest" >&2
+          exit 1
+
+      - name: Smoke-test published image (read-only rootfs, non-root, cap-drop ALL)
+        run: |
+          set -euo pipefail
+          HOST=http://127.0.0.1:17970
+          docker run -d --name lx-harbor-smoke \
+            -p 17970:7970 \
+            -e SUBSONIC_USER=smoke \
+            -e SUBSONIC_PASSWORD=smoke-pass-123 \
+            -v lx-harbor-smoke-data:/data \
+            --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
+            --mount type=bind,source="$PWD/test/bridge/fixtures/mock-source.js",target=/tmp-fixture.js,readonly \
+            "${IMAGE_NAME}:latest"
+
+          for i in $(seq 1 40); do
+            if curl -fsS "$HOST/health" -o /tmp/harbor-health.json; then break; fi
+            sleep 1
+          done
+          python3 - <<'PY'
+          import json
+          d = json.load(open('/tmp/harbor-health.json'))
+          assert d.get('ok') is True and d.get('name') == 'lx-harbor', d
+          assert d.get('version') == '1.0.0', d
+          print('health ok:', d['name'], d['version'])
+          PY
+
+          # Web 工作台与猎手内核（公开接口）
+          curl -fsS "$HOST/" | grep -q '音源港湾'
+          curl -fsS "$HOST/api/health" | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['ok'] and d['data']['app']=='lx-harbor' and d['data']['mode']=='unified', d; print('web/API ok:', d['data']['app'], d['data']['mode'])"
+
+          # 调试台/控制接口必须要求认证
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$HOST/debug")" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$HOST/_lxharbor/v1/ping")" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -u smoke:smoke-pass-123 "$HOST/debug")" = "200"
+
+          # 通过控制接口上传测试脚本，验证桥接运行时即时装载
+          python3 - <<'PY' > /tmp/harbor-upload.json
+          import json
+          print(json.dumps({"filename": "smoke.js", "content": open("test/bridge/fixtures/mock-source.js", encoding="utf-8").read()}))
+          PY
+          curl -fsS -u smoke:smoke-pass-123 -H 'Content-Type: application/json' \
+            --data-binary @/tmp/harbor-upload.json "$HOST/_lxharbor/v1/sources/upload" -o /tmp/harbor-up.json
+          python3 - <<'PY'
+          import json
+          d = json.load(open('/tmp/harbor-up.json'))
+          assert d.get('ok') is True and d.get('id') == 'smoke.js', d
+          print('control upload ok:', d['id'], d['platforms'])
+          PY
+
+          # 上传后 /health 应出现 5 个平台（kw/kg/tx/wy/mg）
+          for i in $(seq 1 20); do
+            if curl -fsS "$HOST/health" | python3 -c "import json,sys; d=json.load(sys.stdin); sys.exit(0 if len(d['enabledSources'])==5 else 1)"; then break; fi
+            sleep 1
+          done
+          curl -fsS "$HOST/health" | python3 -c "import json,sys; d=json.load(sys.stdin); assert len(d['enabledSources'])==5, d; print('bridge loaded sources:', d['enabledSources'])"
+
+          # Subsonic 兼容接口：令牌鉴权 ping
+          SALT=abcdef0123456789
+          TOKEN=$(python3 -c "import hashlib; print(hashlib.md5(('smoke-pass-123'+'$SALT').encode()).hexdigest())")
+          curl -fsS "$HOST/rest/ping.view?u=smoke&t=$TOKEN&s=$SALT&v=1.16.1&c=smoke&f=json" -o /tmp/harbor-ping.json
+          python3 - <<'PY'
+          import json
+          d = json.load(open('/tmp/harbor-ping.json'))['subsonic-response']
+          assert d.get('status') == 'ok', d
+          print('Subsonic ping ok:', d.get('version'), d.get('type'))
+          PY
+
+      - name: Dump container logs on failure
+        if: failure()
+        run: docker logs lx-harbor-smoke || true
+
+      - name: Clean up smoke container
+        if: always()
+        run: docker rm -f lx-harbor-smoke || true

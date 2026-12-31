@@ -1,0 +1,248 @@
+#!/usr/bin/env node
+/**
+ * lx-harbor 统一入口
+ *
+ *   一个进程、一个对外端口：
+ *     /                音源港湾（猎手）Web 界面：采集 → 沙箱检测 → 批量灌入
+ *     /rest/*          Subsonic / OpenSubsonic 兼容接口（给 TrackFerry 等客户端）
+ *     /debug           落雪音源桥接调试台
+ *     /_lxharbor/v1/*  猎手灌入内置桥接的控制接口（回环令牌或 Basic 认证）
+ *     /health          统一健康检查
+ *
+ *   猎手内核（CommonJS）仍在 127.0.0.1 的随机端口上运行，只接受本进程反向代理；
+ *   桥接运行时（ESM）与猎手在同一进程内，共用 /data 数据目录。
+ */
+import http from 'node:http'
+import fs from 'node:fs'
+import path from 'node:path'
+import { randomBytes } from 'node:crypto'
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
+
+import { loadConfig } from './src/bridge/config.mjs'
+import { createLogger } from './src/bridge/logger.mjs'
+import { LxRuntime, discoverSourceFiles } from './src/bridge/lx-runtime.mjs'
+import { BridgeService } from './src/bridge/bridge-service.mjs'
+import { createHandler as createBridgeHandler } from './src/bridge/subsonic-api.mjs'
+import { createDebugHandler } from './src/bridge/debug-ui.mjs'
+import { createControlHandler } from './src/bridge/control-api.mjs'
+import { AccountStore } from './src/bridge/account-store.mjs'
+import { createSourceManager } from './src/bridge/source-manager.mjs'
+
+const ROOT = path.dirname(fileURLToPath(import.meta.url))
+const require = createRequire(import.meta.url)
+
+const PUBLIC_PORT = Number(process.env.PORT || 7970)
+const PUBLIC_HOST = process.env.PUBLIC_HOST || process.env.HOST || '0.0.0.0'
+const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'data'))
+const SOURCE_DIR = path.resolve(process.env.LX_SOURCE_DIR || path.join(DATA_DIR, 'sources'))
+
+// 1) 先按「对外端口」加载桥接配置（loadConfig 读取 PORT）
+const config = loadConfig({ ...process.env, PORT: String(PUBLIC_PORT), LX_SOURCE_DIR: SOURCE_DIR })
+const logger = createLogger(config.logLevel, config.timezone)
+const startedAt = Date.now()
+
+// 2) 再为进程内猎手内核准备环境：随机回环端口 + 进程内随机令牌（不落盘）
+const internalToken = randomBytes(32).toString('hex')
+const PUBLIC_BASE = `http://127.0.0.1:${PUBLIC_PORT}`
+process.env.LXHARBOR_INTERNAL_TOKEN = internalToken
+process.env.LXHARBOR_EMBEDDED = '1'
+process.env.LXHARBOR_BRIDGE_URL = PUBLIC_BASE
+process.env.PORT = '0'
+process.env.PUBLIC_PORT = String(PUBLIC_PORT)
+process.env.BIND_HOST = '127.0.0.1'
+process.env.DATA_DIR = DATA_DIR
+process.env.LX_SOURCE_DIR = SOURCE_DIR
+
+function sendJson(res, status, obj) {
+  const body = Buffer.from(JSON.stringify(obj))
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': body.length,
+    'Cache-Control': 'no-store',
+  })
+  res.end(body)
+}
+
+function sendText(res, status, text) {
+  const body = Buffer.from(String(text))
+  res.writeHead(status, {
+    'Content-Type': 'text/plain; charset=utf-8',
+    'Content-Length': body.length,
+    'Cache-Control': 'no-store',
+  })
+  res.end(body)
+}
+
+async function main() {
+  // 3) 启动桥接运行时（落雪音源脚本 → Subsonic）
+  const runtime = new LxRuntime({
+    logger,
+    requestTimeoutMs: config.requestTimeoutMs,
+    resolveTimeoutMs: config.resolveTimeoutMs,
+    initTimeoutMs: config.initTimeoutMs,
+    bridgeBase: PUBLIC_BASE,
+  })
+  try {
+    fs.mkdirSync(SOURCE_DIR, { recursive: true })
+  } catch (err) {
+    logger.warn(`无法创建音源目录 ${SOURCE_DIR}: ${err.message}`)
+  }
+  const files = await discoverSourceFiles(config, logger)
+  if (!files.length) {
+    logger.warn(`尚未安装音源脚本。可在 Web 界面「一键全流程」自动采集并灌入，或把 .js 放进 ${SOURCE_DIR}`)
+  } else {
+    logger.info(`发现 ${files.length} 个音源脚本: ${files.map((f) => path.basename(f)).join(', ')}`)
+    await runtime.loadFiles(files)
+  }
+
+  const accountStore = new AccountStore({
+    file: config.accountFile || path.join(SOURCE_DIR, '.lxbridge-account.json'),
+    logger,
+    fallbackUser: config.user,
+    fallbackPassword: config.password,
+  })
+  config.account = accountStore
+  config.user = accountStore.user
+  config.passwordIsDefault = accountStore.account.source === 'env' && config.password === 'trackferry'
+
+  const service = new BridgeService({ runtime, config, logger })
+  const manager = createSourceManager({ config, service, logger })
+  manager.applyPersistedState()
+
+  // 4) 启动进程内猎手内核（随机回环端口）
+  const hunterWeb = require('./src/server/web.js')
+  await new Promise((resolve, reject) => {
+    if (hunterWeb.server.listening) return resolve()
+    hunterWeb.server.once('listening', resolve)
+    hunterWeb.server.once('error', reject)
+  })
+  const hunterPort = hunterWeb.server.address().port
+  logger.info(`猎手内核已就绪（内部回环端口 ${hunterPort}）`)
+
+  const bridgeHandler = createBridgeHandler({ service, config, logger, startedAt })
+  const debugHandler = config.debugUi ? createDebugHandler({ config, service, logger, startedAt, manager }) : null
+  const controlHandler = createControlHandler({ config, service, logger, manager })
+
+  function bridgeFallback(req, res) {
+    return bridgeHandler(req, res).catch((err) => {
+      logger.error('桥接请求处理异常:', err)
+      if (!res.headersSent) sendJson(res, 500, { error: 'internal_error', message: 'bridge internal error' })
+      else {
+        try {
+          res.destroy()
+        } catch {}
+      }
+    })
+  }
+
+  function proxyToHunter(req, res) {
+    const headers = { ...req.headers, host: `127.0.0.1:${hunterPort}` }
+    if (req.headers.host) headers['x-forwarded-host'] = req.headers.host
+    const remote = req.socket && req.socket.remoteAddress
+    if (remote && !headers['x-forwarded-for']) headers['x-forwarded-for'] = remote
+    const proxyReq = http.request(
+      {
+        hostname: '127.0.0.1',
+        port: hunterPort,
+        method: req.method,
+        path: req.url,
+        headers,
+      },
+      (proxyRes) => {
+        try {
+          res.writeHead(proxyRes.statusCode || 502, proxyRes.headers)
+        } catch {
+          proxyRes.resume()
+          return
+        }
+        proxyRes.pipe(res)
+        proxyRes.on('error', () => {
+          try {
+            res.destroy()
+          } catch {}
+        })
+      },
+    )
+    proxyReq.setNoDelay(true)
+    proxyReq.on('error', (err) => {
+      logger.error('代理到猎手内核失败:', err.message)
+      if (!res.headersSent) sendJson(res, 502, { ok: false, error: 'hunter_unavailable', message: '音源港湾内核尚未就绪' })
+      else res.destroy()
+    })
+    req.on('aborted', () => proxyReq.destroy())
+    req.pipe(proxyReq)
+  }
+
+  const server = http.createServer((req, res) => {
+    let pathname = '/'
+    try {
+      pathname = decodeURIComponent(new URL(req.url || '/', 'http://localhost').pathname)
+    } catch {
+      return sendText(res, 400, 'bad request')
+    }
+    const handle = async () => {
+      // 控制接口（给猎手灌入用）
+      if (pathname.startsWith('/_lxharbor/')) return controlHandler(req, res, pathname)
+      // 调试台
+      if (pathname === '/debug' || pathname.startsWith('/debug/')) {
+        if (debugHandler) return debugHandler(req, res)
+        return sendJson(res, 404, { ok: false, error: 'debug_disabled', message: '调试台已关闭（DEBUG_UI=0）' })
+      }
+      // 统一健康检查
+      if (pathname === '/health') return bridgeHandler(req, res)
+      // Subsonic 兼容接口与模拟音频
+      if (pathname === '/rest' || pathname.startsWith('/rest/') || pathname.startsWith('/mock/')) {
+        return bridgeHandler(req, res)
+      }
+      // 其余：音源港湾 Web 界面 + /api/*
+      return proxyToHunter(req, res)
+    }
+    Promise.resolve(handle()).catch((err) => {
+      logger.error('统一入口未捕获异常:', err)
+      if (!res.headersSent) sendText(res, 500, 'internal error')
+      else {
+        try {
+          res.destroy()
+        } catch {}
+      }
+    })
+  })
+
+  server.keepAliveTimeout = 75000
+  server.headersTimeout = 80000
+  server.requestTimeout = 0
+
+  await new Promise((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(PUBLIC_PORT, PUBLIC_HOST, resolve)
+  })
+
+  logger.info(`音源港湾 lx-harbor 已启动：http://${PUBLIC_HOST === '0.0.0.0' ? '<本机IP>' : PUBLIC_HOST}:${PUBLIC_PORT}`)
+  logger.info(`Web 工作台（采集 → 沙箱检测 → 灌入）：http://<本机IP>:${PUBLIC_PORT}/`)
+  logger.info(`Subsonic 服务器地址（TrackFerry 等客户端填这个）：http://<本机IP>:${PUBLIC_PORT}  （API 前缀 /rest，用户名 ${config.user}）`)
+  if (config.debugUi) logger.info(`桥接调试台：http://<本机IP>:${PUBLIC_PORT}/debug （Subsonic 同一组账号密码）`)
+  logger.info(`数据目录：${DATA_DIR}；音源目录：${SOURCE_DIR}`)
+  if (config.passwordIsDefault) logger.warn('当前 Subsonic 默认密码为 trackferry，请通过 SUBSONIC_PASSWORD 或调试台修改')
+
+  const shutdown = (signal) => {
+    logger.info(`收到 ${signal}，正在关闭…`)
+    try {
+      service.flush()
+    } catch {}
+    try {
+      server.close()
+    } catch {}
+    try {
+      hunterWeb.server.close()
+    } catch {}
+    setTimeout(() => process.exit(0), 800).unref()
+  }
+  process.on('SIGINT', () => shutdown('SIGINT'))
+  process.on('SIGTERM', () => shutdown('SIGTERM'))
+}
+
+main().catch((err) => {
+  console.error('[lx-harbor] 启动失败:', err)
+  process.exit(1)
+})

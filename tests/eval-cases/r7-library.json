@@ -1,0 +1,10 @@
+{
+ "version": 1,
+ "note": "R7 样本：从音源库导出快照按 contentHash 去重生成，一个内容一条。gold 由规则推导（rule-dedup/rule-dead），非人工盲标。input 已脱敏。 [2026-11-19 调整：移出 rule-dedup 149 条→r7-dedup-cases.json、rule-dead 55 条→r7-dead-zeroavailable.json；R7 只留失效判据可覆盖的样本]",
+ "cases": [],
+ "movedOut": {
+  "at": 1795047686879,
+  "dedup": 149,
+  "deadZeroAvailable": 55
+ }
+}

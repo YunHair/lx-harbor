@@ -1,0 +1,92 @@
+'use strict'
+const { contextBridge, ipcRenderer } = require('electron')
+
+const api = {
+  configGet: () => ipcRenderer.invoke('config:get'),
+  configSet: (patch) => ipcRenderer.invoke('config:set', patch),
+  netTest: (opts) => ipcRenderer.invoke('net:test', opts),
+  mirrorTest: (opts) => ipcRenderer.invoke('net:mirrorTest', opts),
+  mirrorDiscover: (opts) => ipcRenderer.invoke('net:mirrorDiscover', opts),
+  mirrorPoolSet: (patch) => ipcRenderer.invoke('net:mirrorPoolSet', patch),
+  proxyTest: (opts) => ipcRenderer.invoke('net:proxyTest', opts),
+  proxyHealth: () => ipcRenderer.invoke('net:proxyHealth'),
+  proxyHealthReset: () => ipcRenderer.invoke('net:proxyHealthReset'),
+  hubsGet: () => ipcRenderer.invoke('hubs:get'),
+  hubsTest: (url) => ipcRenderer.invoke('hubs:test', url),
+  hubsAdd: (url, name, detect) => ipcRenderer.invoke('hubs:add', { url, name, detect }),
+  hubsUpdate: (patch) => ipcRenderer.invoke('hubs:update', patch),
+  hubsRemove: (id) => ipcRenderer.invoke('hubs:remove', id),
+  hubsSync: (opts) => ipcRenderer.invoke('hubs:sync', opts),
+  // 站外分发源（v1.11.0）
+  externalsGet: () => ipcRenderer.invoke('externals:get'),
+  externalsProbe: (url) => ipcRenderer.invoke('externals:probe', url),
+  externalsAdd: (url, name, detect) => ipcRenderer.invoke('externals:add', { url, name, detect }),
+  externalsUpdate: (url, patch) => ipcRenderer.invoke('externals:update', { url, patch }),
+  externalsRemove: (url) => ipcRenderer.invoke('externals:remove', url),
+  // 第三方探针对照（v1.12.0，报告层只读）
+  dataExport: (scope) => ipcRenderer.invoke('data:export', scope),
+  dataImport: (scope) => ipcRenderer.invoke('data:import', scope),
+  serviceTest: (cfg) => ipcRenderer.invoke('service:test', cfg),
+  serviceList: () => ipcRenderer.invoke('service:list'),
+  serviceReconcile: (platformId, liveIds) => ipcRenderer.invoke('service:reconcile', platformId, liveIds),
+  sourcesGet: () => ipcRenderer.invoke('sources:get'),
+  logsGet: () => ipcRenderer.invoke('logs:get'),
+  logsClear: () => ipcRenderer.invoke('logs:clear'),
+  crawlStart: (opts) => ipcRenderer.invoke('crawl:start', opts),
+  checkStart: (ids, opts) => ipcRenderer.invoke('check:start', ids, opts),
+  hashStart: (ids) => ipcRenderer.invoke('hash:start', ids),
+  importStart: (ids) => ipcRenderer.invoke('import:start', ids),
+  jobCancel: () => ipcRenderer.invoke('job:cancel'),
+  jobState: () => ipcRenderer.invoke('job:state'),
+  patrolStart: () => ipcRenderer.invoke('patrol:start'),
+  // v1.14.1：「未知源」冻结按服务端实况重新核对
+  vetoRefresh: () => ipcRenderer.invoke('veto:refresh'),
+  revoke: (ids) => ipcRenderer.invoke('revoke', ids),
+  serverSync: () => ipcRenderer.invoke('server:sync'),
+  dbClear: () => ipcRenderer.invoke('db:clear'),
+  reposPrune: (opts) => ipcRenderer.invoke('repos:prune', opts),
+  reposBlock: (repo, o) => ipcRenderer.invoke('repos:block', (o && typeof o === 'object') ? Object.assign({ repo }, o) : repo),
+  reposPruneAi: (opts) => ipcRenderer.invoke('repos:pruneAi', opts || {}),
+  reposUnblock: (repo, reAdd) => ipcRenderer.invoke('repos:unblock', { repo, reAdd }),
+  sourcesTrustObf: (id, trust) => ipcRenderer.invoke('sources:trustObf', { id, trust }),
+  // v1.15 P2：用户自定义标签（单点写 userTag，不动名字/版本）
+  sourcesSetUserTag: (id, tag) => ipcRenderer.invoke('sources:setUserTag', { id, tag }),
+  // v1.15.1：单条「保留」开关（只守自动删除）
+  sourcesSetKeep: (id, keep) => ipcRenderer.invoke('sources:setKeep', { id, keep }),
+  // v1.15.1：需手动更新清单「标记已处理」（按 url，可撤销）
+  manualUpdateSetDone: (url, done) => ipcRenderer.invoke('manualUpdate:setDone', { url, done }),
+  // 隔离区试跑（v1.13.12）：只实测、不信任。confirmBlock 用于 block 档二次确认。
+  sourcesProbeQuarantined: (id, confirmBlock) => ipcRenderer.invoke('sources:probeQuarantined', { id, confirmBlock: !!confirmBlock }),
+  // v1.15 配额可见
+  sourcesProbeQuota: () => ipcRenderer.invoke('sources:probeQuota'),
+  // AI 复检层（v1.14.0）
+  aiConfigGet: () => ipcRenderer.invoke('ai-review:configGet'),
+  aiConfigSet: (patch) => ipcRenderer.invoke('ai-review:configSet', patch),
+  aiTest: () => ipcRenderer.invoke('ai-review:test'),
+  aiRun: (body) => ipcRenderer.invoke('ai-review:run', body),
+  aiSuggestions: (filter) => ipcRenderer.invoke('ai-review:suggestions', filter),
+  aiApply: (body) => ipcRenderer.invoke('ai-review:apply', body),
+  aiSuggestionIgnore: (body) => ipcRenderer.invoke('ai-review:dismiss', body),
+  aiUndo: (auditId) => ipcRenderer.invoke('ai-review:undo', auditId),
+  aiEvalReport: () => ipcRenderer.invoke('ai-review:evalReport'),
+serverFleetProfile: () => ipcRenderer.invoke('server:fleetProfile'),
+  dbDelete: (ids) => ipcRenderer.invoke('db:delete', ids),
+  dbDeletedList: () => ipcRenderer.invoke('db:deleted:list'),
+  dbDeletedClear: () => ipcRenderer.invoke('db:deleted:clear'),
+  dbUndedupe: (ids) => ipcRenderer.invoke('db:undedupe', Array.isArray(ids) ? ids : null),
+  dbExport: (ids) => ipcRenderer.invoke('db:export', ids),
+  dbImport: () => ipcRenderer.invoke('db:import'),
+  sourceImportSingle: () => ipcRenderer.invoke('source:importSingle'),
+  sourceValidate: (id) => ipcRenderer.invoke('source:validate', id),
+  importUrl: (url, name) => ipcRenderer.invoke('import:url', url, name),
+  serviceToggle: (id, enabled, owner, reason) => ipcRenderer.invoke('service:toggle', id, enabled, owner, reason),
+  serviceRemove: (id, owner) => ipcRenderer.invoke('service:remove', id, owner),
+  servicePlatforms: (id, disabledSources, owner) => ipcRenderer.invoke('service:platforms', id, disabledSources, owner),
+  serviceListPublic: () => ipcRenderer.invoke('service:listPublic'),
+  serviceRemovePublicBatch: (ids) => ipcRenderer.invoke('service:removePublicBatch', ids),
+  openDataDir: () => ipcRenderer.invoke('app:openDataDir'),
+  onLog: (cb) => { const h = (_, e) => cb(e); ipcRenderer.on('hunter:log', h); return () => ipcRenderer.removeListener('hunter:log', h) },
+  onEvent: (cb) => { const h = (_, e) => cb(e); ipcRenderer.on('hunter:event', h); return () => ipcRenderer.removeListener('hunter:event', h) }
+}
+
+contextBridge.exposeInMainWorld('api', api)
