@@ -33,6 +33,11 @@ Modifications by lx-harbor contributors (2026):
 - Added container packaging, integration tests and CI/CD for GHCR publishing.
 - Fixed src/core/net.js readText(); the upstream timeout AbortController was
   never wired to the response body, so a stalled mirror could hang imports.
+- Restored the upstream bridge's per-endpoint access logging and graceful
+  shutdown window in the unified entrypoint, and added TrackFerry compatibility
+  deep tests (test/trackferry.test.mjs) covering auth modes, short-ID restart
+  persistence, preview/retry, quality downgrade, cross-platform fallback,
+  Range/HEAD, concurrency, client aborts and timeouts.
 
 The combined work is distributed under GPL-3.0-or-later because it incorporates
 GPL-3.0-or-later code from lx-hunter. The MIT-licensed portion retains its

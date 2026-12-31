@@ -589,7 +589,8 @@ export function createHandler({ service, config, logger, startedAt = Date.now() 
         return sendJson(res, 200, {
           name: 'lx-harbor',
           version: SERVER_VERSION,
-          subsonic: `http://<host>:${config.port}`,
+          // 保持与上游桥接一致的字段语义：subsonic 字段带 /rest 后缀
+          subsonic: `http://<host>:${config.port}/rest`,
           restEndpoint: '/rest',
           web: '/',
           debug: config.debugUi ? '/debug' : null,

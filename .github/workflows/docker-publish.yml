@@ -36,6 +36,9 @@ jobs:
       - name: Run lx-harbor unified integration tests
         run: node test/harbor.test.mjs
 
+      - name: Run TrackFerry compatibility deep tests
+        run: node test/trackferry.test.mjs
+
   docker:
     name: Build, push and smoke-test image
     needs: test

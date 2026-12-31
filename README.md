@@ -125,6 +125,25 @@ curl "http://127.0.0.1:7970/rest/ping.view?u=trackferry&p=你的密码&v=1.16.1&
 
 桥接调试台：`http://<宿主机IP>:7970/debug`，用同一组 Subsonic 用户名/密码通过 HTTP Basic 登录，可试听、看取链失败统计、清缓存、在线增删脚本、改密/生成重置码。
 
+### TrackFerry 稳定性适配（继承自原 lx-subsonic-bridge，合并后保持不变）
+
+核心文件 `src/bridge/bridge-service.mjs`、`song-store.mjs`、`search/*`、`lyrics.mjs` 与上游逐字节一致；`subsonic-api.mjs` 只调整了品牌字段与统一入口下的 `/health` 说明，TrackFerry 适配逻辑全部保留。
+
+- **短 ID 与持久化**：TrackFerry 对在线歌曲 key 有 200 字符上限，`search3` 返回的歌曲 ID 形如 `kw_xxxxxxxxxxxx`（约 15 字符），完整 `musicInfo` 存在 `<LX_SOURCE_DIR>/.lxbridge-ids.json`，服务重启后旧 ID 仍可 `getSong` / `stream`。迁移或备份数据卷时请保留该文件。
+- **搜索预算**：`SEARCH_TIMEOUT_MS` 默认 3500ms，低于 TrackFerry 约 4.2 秒的搜索等待上限，请求会在预算内返回已有结果。
+- **TrackFerry 两档音质**：`format=mp3&maxBitRate=320` → 向脚本要 `320k`（失败再降 `128k`，不会耗在无损上）；`format=flac` → 按 `MAX_QUALITY` 请求无损。服务不做转码，返回内容以脚本实际提供的为准；要播放无损需把 `MAX_QUALITY` 设为 `flac`（或 `flac24bit`）且音源支持。
+- **试听片段识别**：按 128kbps 估算，小于整首 65% 且时长 ≥60 秒的音频判为试听片段，不会返回给客户端。
+- **播放失败自动兜底**：缓存直链 → 同源重新取链 → 同源其它音质 → 跨平台同曲换源；上游连接 6 秒无响应中止，取流过程中 60 秒无数据中止。
+- **歌词**：`getLyricsBySongId` 返回带毫秒时间轴的 `structuredLyrics`（TrackFerry 优先使用），同时兼容 `getLyrics`。
+- **逐接口访问日志**：统一入口对 `/rest/*`（除 ping / 封面）记录 `接口 search3 · 200 · 35ms ← 127.0.0.1`，播放日志带 `客户端 TrackFerry @ IP`，便于定位 TrackFerry 实际调用了哪些接口与慢请求。
+- **已知上游特性**：同一条目在直链缓存有效期（`URL_CACHE_TTL_MS`，默认 120 秒）内先播放过 320k、再请求 `format=flac` 时会复用已缓存的 320k 直链，不会重新索取无损；对音质有严格要求时可清缓存或等缓存过期。默认关闭的定时巡检如手动开启，连续检测失效的音源会被自动停用（`patrolAutoDisable`），可能影响 TrackFerry 可用曲目数量，请按需调整巡检策略。
+
+### 从原 lx-subsonic-bridge 迁移
+
+- 把原项目 `sources/` 挂载为 `LX_SOURCE_DIR`，或复制到 `<DATA_DIR>/sources`；至少保留 `.lxbridge-ids.json` 与 `.lxbridge-account.json`（前者让 TrackFerry 缓存的旧短 ID 继续可播，后者保留原 Subsonic 用户名/密码）。
+- 原项目的 `SUBSONIC_PASSWORD` 首次启动后已转为账号文件哈希，迁移账号文件后无需再设置。
+- 端口由 4533 改为 7970（可用 `PORT` 改回）；TrackFerry 里把服务器地址改为 `http://<IP>:<PORT>`（仍不带 `/rest`）。
+
 ---
 
 ## 入口与端口
@@ -153,6 +172,7 @@ curl "http://127.0.0.1:7970/rest/ping.view?u=trackferry&p=你的密码&v=1.16.1&
 | `LX_SOURCE_FILE` | 空 | 额外加载一个指定脚本（只读，不计入可管理脚本列表） |
 | `SUBSONIC_USER` | `trackferry` | Subsonic 用户名（首次启动建立账号后以账号文件为准） |
 | `SUBSONIC_PASSWORD` | `trackferry` | Subsonic 初始密码，**务必修改**；首次启动后保存为哈希，可用 `node cli.mjs set-password` 或调试台改密 |
+| `ACCOUNT_FILE` | `<LX_SOURCE_DIR>/.lxbridge-account.json` | Subsonic 账号文件路径（用户名 + 密码哈希，0600 权限） |
 | `ENABLED_SOURCES` | 空（自动全部） | 逗号分隔，限定桥接启用的平台：`kw,kg,tx,wy,mg` |
 | `MAX_QUALITY` | `320k` | 桥接取链最高音质：`128k` / `320k` / `flac` / `flac24bit` |
 | `SEARCH_TIMEOUT_MS` | `3500` | Subsonic 搜索总预算 |
@@ -273,32 +293,34 @@ lx-harbor/
 ```bash
 node test/bridge/bridge.test.mjs      # 桥接端到端（统一入口下）：Subsonic 鉴权/搜索/取流/Range/调试台/脚本管理/改密
 node test/harbor.test.mjs             # 统一服务集成：内置账号、跨入口、上传/启停/平台开关、重启持久化、删除、一键全流程
-node test/run-all.mjs                 # 以上两项（npm run test:harbor 之外的快速验证，约 1 分钟）
+node test/trackferry.test.mjs         # TrackFerry 兼容性深度测试：鉴权/短 ID 与重启/试听重取/音质降级/换源兜底/并发中断/访问日志
+node test/run-all.mjs                 # 以上三项（约 1 分钟）
 node tests/tools/run-tests.js         # 原 lx-hunter 的 131 个测试（纯 Node，本机全量约 12 分钟）
 npm test                              # = test/run-all.mjs && tests/tools/run-tests.js
 ```
 
-### 本次交付的实测记录（2026-12-31）
+### 深入验证记录（2026-12-31，TrackFerry 专项）
 
-> 真实链路验证使用独立临时数据目录（`.tmp-e2e/`，已在 `.gitignore` 中），不包含在仓库中，也不打包进镜像。
+> 所有真实验证都使用独立临时数据目录与服务端口，不进入仓库或镜像。
 
-- **真实 GitHub 采集 → 沙箱真实取链 → 批量灌入**（统一服务，仅配置 `guoyue2010/lxmusic-` 一个仓库，`crawlLatestOnly`、并发 4、快速检测）：
-  - 采集：候选 30 条（仓库压缩包内脚本 14 + Release 资产脚本 49），旧版本跳过 22 条，新增入库 **71 条**；
-  - 内容指纹去重：下载正文 26 条、失败 0，废弃累计 3 条，剩 **68 条**唯一候选；
-  - 混淆隔离 12 条，对其余 **56 条**在子进程沙箱中真实取链 → **可用 28 条**（即时去重废弃 12 条、重复合并/服务端原生 12 条、非典型音源 1 条、重度混淆 4 条）；
-  - 灌入内置 Subsonic 桥接：目标 29 条 → **成功 23 条**，同名合并跳过 2 条，灌入前混淆闸门拒绝 4 条；桥接即时装载 23 个脚本（`/health` 显示 `enabledSources: kw,kg,tx,wy,mg`）。
-  - 真实检测阶段失败原因（日志节选）包含「接口返回空数据」「暂不支持此音源」「域名解析失败」「处理响应失败」等，均为脚本/上游接口问题，被检测正确拦下。
-- **Subsonic 协议实测**（用户 `trackferry`，`t`+`s` 令牌鉴权，全部来自上述真实灌入脚本）：
-  - `ping.view` → `status: ok`；
-  - `search3.view` 搜「周杰伦 晴天」→ 返回 6 首（`kw` 酷我 / `wy` 网易云 / `kg` 酷狗，含 flac 与 mp3 条目，带歌手、时长）；
-  - `stream.view` 带 `Range: bytes=0-65535` → `HTTP 206`、`audio/mpeg`、`Content-Range: bytes 0-65535/10792943`、64 KB 真实音频（`ID3` 开头）；
-  - 另一首完整取流 → `HTTP 200`、4,280,915 字节，与 `Content-Length` 一致；
-  - `getSong.view` ok；`getLyricsBySongId.view` 返回逐行同步歌词；`getCoverArt` 在脚本未提供封面时按上游桥接逻辑返回 404（mock 脚本的封面链路由 `bridge.test.mjs` 覆盖）。
+- **真实采集 → 沙箱真实取链 → 自动灌入**（统一服务，10 个启用仓库含 `guoyue2010/lxmusic-`，`crawlLatestOnly`、每仓上限 18、并发 4、快速检测）：
+  - 采集新增 **133 条**；检测共 102 条（非音源 18、疑似依赖内联 13、重度混淆隔离 12），沙箱真实取链后 **可用 37 条**；
+  - 灌入计划 32 条：**成功 25 条**，下载失败 3 条，同名/旧版跳过 4 条，灌入前混淆闸门拒绝 5 条；桥接立即可用脚本 **25 个**，`enabledSources: kw,kg,tx,wy,mg`。
+- **真实音源 TrackFerry 协议实测**（`u=trackferry`、`t+s` 令牌、`c=TrackFerry`、`f=json`）：
+  - `search3` 5 组中英文查询（晴天 / 告白气球 / Taylor Swift / 七里香 / 稻香）：全部 `ok`，每组 15 首 + 专辑/艺人，耗时 **703–814ms**（远低于 TrackFerry 约 4.2s 的搜索预算）；歌曲全部为短 ID（最长 **15 字符**），字段完整（0 条缺字段）；
+  - `stream` 4 首不同平台/歌曲带 `Range: bytes=0-65535`：**4/4 HTTP 206**、`audio/mpeg`、64KB、`ID3` 起始；其中《晴天 - 周杰伦》完整取流 `HTTP 200`、**10,792,943 字节**且与 `Content-Length` 一致；`HEAD` 返回 200 / 10,792,943 / 空响应体；
+  - `getCoverArt` 3/3 返回真实图片（`image/jpg`，119KB–951KB）；`getLyricsBySongId` 返回同步歌词（63 行，毫秒时间轴）；`getSong` ok；同曲重新搜索得到相同短 ID；
+  - 3 路并发 Range 取流全部 206（合计约 60ms）；
+  - 重启服务（同数据目录、`MAX_QUALITY=flac`）后：旧短 ID 的 `getSong` / `stream` 仍成功（`.lxbridge-ids.json` 生效），重新搜索仍是同一 ID；`format=flac` 日志记录为 `wy·flac`（确实向脚本索取无损音质），但该脚本实际返回 `audio/mpeg`——符合「桥接不转码、以脚本返回为准」的约定，要得到真无损需音源本身支持；
+  - 逐接口访问日志生效（`接口 search3 · 200 · 814ms ← 127.0.0.1`、`接口 stream · 206 ...`），播放日志带 `客户端 TrackFerry @ 127.0.0.1`。
+- **TrackFerry 专项确定性深度测试**（`test/trackferry.test.mjs`，不依赖外网/真实脚本，CI 稳定运行）：覆盖 t/s、p、p=enc:hex 鉴权与错误码 40；100 首 search3 与字段；短 ID；206 分片 / 200 完整 / HEAD；试听片段→同源重取；持续试听片段 502；320k 失败降 128k；JSON 假音频防护；脚本永不返回时 2.4 秒内超时 502；4 路并发与客户端中断恢复；重启后旧 ID 可播；跨平台同曲换源；`/rest` 访问日志、客户端标识与 flac/降级音质日志。
+  - 测试同时记录了上游既有行为（非合并引入）：直链缓存 120 秒内先播放 320k、再请求 `format=flac` 会复用已缓存的 320k 直链；非音频短响应在失败原因中可能显示为“试听片段 0.0MB”（诊断文案瑕疵，仍会被拒绝并返回 502）。
 - **自动化测试**：
-  - `test/bridge/bridge.test.mjs`：**ALL TESTS PASSED**（统一入口下 Subsonic 鉴权/搜索/取流/Range/调试台/脚本管理/改密/重置码）；
-  - `test/harbor.test.mjs`：**HARBOR INTEGRATION TESTS PASSED**（内置账号自动播种、回环令牌免密、匿名 401、上传/同名哈希后缀/启停/平台开关/重启持久化/幂等删除、空仓库一键全流程、根页面）；
-  - 原 `lx-hunter` 的 131 个测试：**120 通过 / 11 失败**。这 11 项全部在未修改的 `lx-hunter` 基线（本机 Windows + Node 22）上逐项复现，与合并改动无关：其中 10 项是上游测试期望值滞后 / 依赖 Electron 打包配置 / 依赖 Linux 路径（`decision-2026-11-10`、`silent-failure-2026-11-19`、`security-hardening-2026-11-12`、`crawl-releases`、`external-source`、`ledger-hash-2026-11-11`、`multi-import`、`proxy-policy`、`repo-health-badge`、`ui-suspected-semantics`），第 11 项 `sandbox-permission` 是 Windows 上 Node 权限模型的报错文案 / 退出码与测试期望不符（平台差异）。合并改动曾引入 5 项测试偏差（`index.html` 版本标记、`npm test` 未含猎手套件、平台清单未加 `subsonic` 等），已全部修正并通过。
-- **Docker 镜像**：GitHub Actions 在 `ubuntu-latest` 上先跑 `bridge.test.mjs` 与 `harbor.test.mjs`，再构建 `linux/amd64` + `linux/arm64` 镜像推送 GHCR，随后拉取已发布镜像，以**只读根文件系统、非 root、cap-drop ALL、no-new-privileges** 运行冒烟：`/health`（`name=lx-harbor`、`version=1.0.0`）、`/` 含「音源港湾」、`/api/health`（`app=lx-harbor`、`mode=unified`）、`/debug` 与 `/_lxharbor/v1/ping` 匿名 401、Basic 鉴权 200、控制接口上传测试脚本后 `/health` 出现 5 个平台、Subsonic `ping.view` 令牌鉴权 ok。
+  - `test/bridge/bridge.test.mjs`：**ALL TESTS PASSED**；
+  - `test/harbor.test.mjs`：**HARBOR INTEGRATION TESTS PASSED**；
+  - `test/trackferry.test.mjs`：**TRACKFERRY COMPAT TESTS PASSED**；
+  - 原 `lx-hunter` 的 131 个测试：**120 通过 / 11 失败**。这 11 项全部在未修改的 `lx-hunter` 基线（本机 Windows + Node 22）上逐项复现，与合并改动无关：其中 10 项是上游测试期望值滞后 / 依赖 Electron 打包配置 / 依赖 Linux 路径，第 11 项 `sandbox-permission` 是 Windows 上 Node 权限模型的报错文案 / 退出码与测试期望不符（平台差异）。合并改动曾引入的 5 项测试偏差已全部修正并通过。
+- **Docker 镜像**：GitHub Actions 在 `ubuntu-latest` 上先跑 `bridge.test.mjs`、`harbor.test.mjs` 与 `trackferry.test.mjs`，再构建 `linux/amd64` + `linux/arm64` 镜像推送 GHCR，随后拉取已发布镜像，以**只读根文件系统、非 root、cap-drop ALL、no-new-privileges** 运行冒烟（`/health`、工作台页面、`/api/health`、`/debug` 与 `/_lxharbor/v1/ping` 鉴权、上传脚本后 5 平台可用、Subsonic `ping`）。
 - **拉取镜像**：`docker pull ghcr.io/yunhair/lx-harbor:latest`（同时提供版本标签 `1.0.0` / `1.0` 与提交标签 `sha-<短SHA>`）。
 
 ---

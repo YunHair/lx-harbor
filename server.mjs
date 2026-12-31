@@ -175,12 +175,29 @@ async function main() {
   }
 
   const server = http.createServer((req, res) => {
+    const requestStart = Date.now()
     let pathname = '/'
     try {
       pathname = decodeURIComponent(new URL(req.url || '/', 'http://localhost').pathname)
     } catch {
       return sendText(res, 400, 'bad request')
     }
+    // 与上游桥接一致的访问日志：搜索/取流/详情等关键接口无论快慢都记一条，
+    // 方便排查 TrackFerry 实际调用了哪些接口、耗时多少；其它请求仅慢请求或 debug 级别记录。
+    res.on('finish', () => {
+      const ms = Date.now() - requestStart
+      const remote = String((req.socket && req.socket.remoteAddress) || '').replace(/^::ffff:/, '')
+      if (config.logLevel === 'debug' || ms > 2000) {
+        logger.debug(`${req.method} ${pathname} ${res.statusCode} ${ms}ms ${remote}`)
+      } else if (
+        pathname.startsWith('/rest/') &&
+        pathname !== '/rest/ping.view' &&
+        pathname !== '/rest/getCoverArt.view'
+      ) {
+        const level = res.statusCode >= 500 ? 'warn' : 'info'
+        logger[level](`接口 ${pathname.replace('/rest/', '').replace(/\.view$/i, '')} · ${res.statusCode} · ${ms}ms ← ${remote}`)
+      }
+    })
     const handle = async () => {
       // 控制接口（给猎手灌入用）
       if (pathname.startsWith('/_lxharbor/')) return controlHandler(req, res, pathname)
@@ -236,7 +253,8 @@ async function main() {
     try {
       hunterWeb.server.close()
     } catch {}
-    setTimeout(() => process.exit(0), 800).unref()
+    // 与上游桥接一致：给在途下载/导入最多 3 秒收尾，避免重启时把正在播放的流立刻切断
+    setTimeout(() => process.exit(0), 3000).unref()
   }
   process.on('SIGINT', () => shutdown('SIGINT'))
   process.on('SIGTERM', () => shutdown('SIGTERM'))

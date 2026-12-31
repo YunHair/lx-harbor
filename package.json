@@ -14,6 +14,7 @@
     "test:harbor": "node test/harbor.test.mjs",
     "test:hunter": "node tests/tools/run-tests.js",
     "reset-code": "node cli.mjs reset-code",
-    "set-password": "node cli.mjs set-password"
+    "set-password": "node cli.mjs set-password",
+    "test:trackferry": "node test/trackferry.test.mjs"
   }
 }

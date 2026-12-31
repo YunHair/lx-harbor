@@ -3,7 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const suites = ['test/bridge/bridge.test.mjs', 'test/harbor.test.mjs']
+const suites = ['test/bridge/bridge.test.mjs', 'test/harbor.test.mjs', 'test/trackferry.test.mjs']
 let failed = 0
 for (const suite of suites) {
   console.log(`\n===== ${suite} =====`)
