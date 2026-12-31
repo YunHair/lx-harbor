@@ -362,12 +362,12 @@ document.addEventListener('click', async ev => {
         // 直接把设置页打开并滚到那块，省得用户找。
         if (d.needSetting === 'allowIrreversible') {
           const go = window.confirm('这条属于高风险操作。记下采纳本身不会改动音源，但要让这类建议可被采纳，需先在设置里打开「允许不可逆操作」。\n\n现在就去打开吗？')
-          if (go) { if (typeof window.__openAiSettings === 'function') window.__openAiSettings(); else toast('请到「音源采集设置 → AI 复检」打开「允许不可逆操作」', 'warn') }
+          if (go) { if (typeof window.__openAiSettings === 'function') window.__openAiSettings(); else toast('请到「音源猎手设置 → AI 复检」打开「允许不可逆操作」', 'warn') }
           return
         }
         if (d.needSetting === 'enabled') {
           const go = window.confirm('AI 复检总开关是关着的，关着的时候不能执行任何 AI 动作。\n\n现在去设置里打开吗？')
-          if (go) { if (typeof window.__openAiSettings === 'function') window.__openAiSettings(); else toast('请到「音源采集设置 → AI 复检」打开总开关', 'warn') }
+          if (go) { if (typeof window.__openAiSettings === 'function') window.__openAiSettings(); else toast('请到「音源猎手设置 → AI 复检」打开总开关', 'warn') }
           return
         }
         toast('没处理成：' + (d.reason || '等你自己处理'), 'warn'); return
@@ -553,6 +553,54 @@ window.__openAiSettings = function () {
   if (target && target.scrollIntoView) { try { target.scrollIntoView({ block: 'center', behavior: 'smooth' }) } catch (e) {} }
   if (anchor && anchor.focus) { try { anchor.focus() } catch (e) {} }
 }
+// ---------------- 手机端抽屉导航与设置分区导航（1.0.6） ----------------
+function navLabelText(btn) {
+  if (!btn) return ''
+  const copy = btn.cloneNode(true)
+  copy.querySelectorAll('.ni').forEach(n => n.remove())
+  return (copy.textContent || '').trim()
+}
+function setMobileNav(open) {
+  const on = !!open
+  document.body.classList.toggle('nav-open', on)
+  const bd = $('navBackdrop'); if (bd) bd.hidden = !on
+  const tg = $('navToggle'); if (tg) tg.setAttribute('aria-expanded', on ? 'true' : 'false')
+}
+function closeMobileNav() { if (document.body.classList.contains('nav-open')) setMobileNav(false) }
+function updateMobileTitle() {
+  const t = $('mobileTitle'); if (!t) return
+  const label = navLabelText(document.querySelector('.nav-item.active'))
+  if (label) t.textContent = label
+}
+;(function initMobileNav() {
+  const tg = $('navToggle'); const bd = $('navBackdrop')
+  if (tg) tg.addEventListener('click', () => setMobileNav(!document.body.classList.contains('nav-open')))
+  if (bd) bd.addEventListener('click', closeMobileNav)
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMobileNav() })
+  const mt = $('mobileThemeBtn')
+  if (mt) mt.addEventListener('click', () => { const t = $('themeBtn'); if (t) t.click() })
+  if (window.matchMedia) {
+    const mq = window.matchMedia('(max-width: 960px)')
+    const onChange = () => { if (!mq.matches) closeMobileNav() }
+    if (mq.addEventListener) mq.addEventListener('change', onChange)
+    else if (mq.addListener) mq.addListener(onChange)
+  }
+  // 设置页分区导航：平滑滚动；目标在折叠面板里先展开
+  document.querySelectorAll('.set-nav a[href^="#"]').forEach(a => {
+    a.addEventListener('click', (e) => {
+      const id = (a.getAttribute('href') || '').slice(1)
+      const target = id ? document.getElementById(id) : null
+      if (!target) return
+      e.preventDefault()
+      if (target.tagName === 'DETAILS') target.open = true
+      const det = target.closest ? target.closest('details') : null
+      if (det && target !== det) det.open = true
+      try { target.scrollIntoView({ behavior: 'smooth', block: 'start' }) } catch (err) { target.scrollIntoView() }
+      closeMobileNav()
+    })
+  })
+})()
+
 document.querySelectorAll('.nav-item').forEach(btn => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'))
@@ -567,6 +615,8 @@ document.querySelectorAll('.nav-item').forEach(btn => {
     if (btn.dataset.view === 'ai-review' && typeof window.__serverFleetProfileLoad === 'function') window.__serverFleetProfileLoad()
     if (btn.dataset.view === 'logs') { refreshLogModuleOptions(); applyLogFilter(); startLogPolling() }
     else stopLogPolling()
+    closeMobileNav()
+    updateMobileTitle()
   })
 })
 
@@ -596,11 +646,9 @@ async function loadConfig() {
   renderPlatforms()
   $('cfgToken').value = c.ghToken || ''
   populateMirrors(meta.mirrors, c.mirrorPool)
-  $('cfgMirror').value = c.mirror || 'auto'
-  // 配置里存了个当前清单没有的 id 时，<select> 会静默变成空值，回落到「自动」更安全
-  if (!$('cfgMirror').value) $('cfgMirror').value = 'auto'
-  $('cfgMirrorCustom').value = c.mirrorCustom || ''
-  $('cfgMirrorCustom').parentNode.style.display = (c.mirror === 'custom') ? '' : 'none'
+  // 先画镜像池（内部会重建下拉选项），再回填选中值，避免刷新后选中值被打回「自动」
+  renderMirrorPool(c.mirrorPool)
+  applyMirrorForm(c)
   $('cfgCrawlProxy').value = c.crawlProxy || ''
   $('cfgProxyPolicy').value = c.proxyPolicy || (c.forceProxy ? 'force' : 'auto')
   if (!$('cfgProxyPolicy').value) $('cfgProxyPolicy').value = 'auto'
@@ -643,7 +691,6 @@ async function loadConfig() {
   renderRepoList(c.repos, state.defaultRepos)
   renderHubList(c.hubs)
   renderExternalList(c.externalSources)
-  renderMirrorPool(c.mirrorPool)
   $('cfgSearchEnabled').checked = !!c.searchEnabled
   $('cfgSearchKeywords').value = (c.searchKeywords || []).join('\n')
   $('cfgMaxReposPerKeyword').value = c.maxReposPerKeyword || 20
@@ -658,6 +705,22 @@ async function loadConfig() {
 
 // v1.10.8：设置页与「采集源」页共用同一保存逻辑（按 ID 全局收集，两页输入框都在 DOM 里）
 async function saveAllCfg() {
+  // 选「自定义…」时必须填一个有效的 http(s) 基址，否则保存后实际仍走直连，看起来像没保存成功
+  const mirrorSel = $('cfgMirror')
+  const mirrorCustomEl = $('cfgMirrorCustom')
+  if (mirrorSel && mirrorSel.value === 'custom') {
+    const base = mirrorCustomEl ? mirrorCustomEl.value.trim() : ''
+    if (!base) {
+      toast('已选「自定义…」加速镜像，请先填写加速地址（如 https://ghfast.top）', 'err')
+      if (mirrorCustomEl) mirrorCustomEl.focus()
+      return
+    }
+    if (!/^https?:\/\//i.test(base)) {
+      toast('加速地址需以 http:// 或 https:// 开头，例如 https://ghfast.top', 'err')
+      if (mirrorCustomEl) mirrorCustomEl.focus()
+      return
+    }
+  }
   const patch = {
     platforms: state.platforms,
     activePlatformId: state.activePlatformId,
@@ -713,6 +776,9 @@ async function saveAllCfg() {
   const r = await api.configSet(patch)
   if (!r.ok) return toast('保存失败: ' + r.error, 'err')
   state.config = r.data
+  // 重新对齐表单（例如旧配置里 mirror 是 URL 时会被规范成 custom + mirrorCustom）
+  populateMirrors(state.mirrors, state.config.mirrorPool)
+  applyMirrorForm(state.config)
   renderRepoList(state.config.repos, state.defaultRepos)
   renderHubList(state.config.hubs)
   renderExternalList(state.config.externalSources)
@@ -1704,8 +1770,77 @@ $('btnRestoreRepos').addEventListener('click', async () => {
 
 // raw 加速镜像选「自定义…」时才露出基址输入框
 $('cfgMirror').addEventListener('change', () => {
-  $('cfgMirrorCustom').parentNode.style.display = ($('cfgMirror').value === 'custom') ? '' : 'none'
+  syncMirrorCustomRow()
+  updateMirrorTip()
 })
+// 直接在「自定义镜像基址」里填地址时自动切到「自定义…」，避免填了地址但下拉还停在「自动/直连」
+$('cfgMirrorCustom').addEventListener('input', () => {
+  const sel = $('cfgMirror')
+  const v = $('cfgMirrorCustom').value.trim()
+  if (sel && v && sel.value !== 'custom') { sel.value = 'custom'; syncMirrorCustomRow() }
+  updateMirrorTip()
+})
+
+// 自定义基址行显隐 + 当前生效镜像提示（1.0.6：修刷新后镜像选择被重置、看不到是否保存成功的问题）
+function syncMirrorCustomRow() {
+  const sel = $('cfgMirror')
+  const customEl = $('cfgMirrorCustom')
+  if (!sel || !customEl) return
+  const row = document.getElementById('rowMirrorCustom') || customEl.parentNode
+  if (row && row.style) row.style.display = (sel.value === 'custom') ? '' : 'none'
+}
+
+function mirrorOptionLabel(id) {
+  const sel = $('cfgMirror')
+  if (!sel) return String(id || '')
+  const op = Array.from(sel.options).find(o => o.value === id)
+  return op ? op.textContent.replace(/（\d+ms）$/, '') : String(id || '')
+}
+
+function updateMirrorTip() {
+  const sel = $('cfgMirror')
+  const tip = $('mirrorCurrentTip')
+  const customEl = $('cfgMirrorCustom')
+  if (!sel || !tip) return
+  const v = sel.value || 'auto'
+  const savedRaw = state.config && state.config.mirror != null ? String(state.config.mirror) : ''
+  const saved = /^https?:\/\//i.test(savedRaw) ? 'custom' : (savedRaw || 'auto')
+  let text = ''
+  let warn = false
+  if (v === 'custom') {
+    const base = customEl ? customEl.value.trim() : ''
+    if (/^https?:\/\//i.test(base)) {
+      text = '当前使用：自定义加速地址 ' + base
+    } else {
+      text = '已选「自定义」，请填写以 http:// 或 https:// 开头的加速基址再点保存'
+      warn = true
+    }
+  } else if (v === 'auto') {
+    text = '当前使用：自动（GitHub 直连优先，失败按镜像顺序回退）'
+  } else if (v === 'direct') {
+    text = '当前使用：直连 GitHub（不走任何加速镜像）'
+  } else {
+    text = '当前使用：' + mirrorOptionLabel(v)
+  }
+  if (saved !== v) { text += ' · 有改动尚未保存'; warn = true }
+  tip.textContent = text
+  tip.className = 'hint mirror-tip' + (warn ? ' is-warn' : '')
+}
+
+/** 把配置里的镜像选择回填到表单：兼容旧配置把自定义基址直接写进 mirror，或选了已不在列表里的镜像 */
+function applyMirrorForm(c) {
+  const sel = $('cfgMirror')
+  const customEl = $('cfgMirrorCustom')
+  if (!sel || !customEl) return
+  let want = String((c && c.mirror) || 'auto').trim() || 'auto'
+  let custom = String((c && c.mirrorCustom) || '').trim()
+  if (/^https?:\/\//i.test(want)) { custom = custom || want; want = 'custom' }
+  if (!Array.from(sel.options).some(o => o.value === want)) want = 'auto'
+  sel.value = want
+  customEl.value = custom
+  syncMirrorCustomRow()
+  updateMirrorTip()
+}
 
 // ---------------- raw 加速镜像下拉 + 测速（v1.9.13） ----------------
 // 下拉项由后端 MIRROR_PRESETS 动态生成：以后新增/剔除镜像只改 net.js，不用再动 HTML。
@@ -1722,6 +1857,8 @@ const MIRROR_FALLBACK = [
 function populateMirrors(list, pool) {
   const sel = $('cfgMirror')
   if (!sel) return
+  // 重建选项会丢掉当前选中；先记住，重建后还在就恢复（1.0.6 修复刷新后镜像选择被打回「自动」）
+  const keep = sel.value
   const use = (Array.isArray(list) && list.length) ? list : MIRROR_FALLBACK
   state.mirrors = use
   // 保留首尾两个固定项（自动 / 自定义），中间整段替换为镜像清单
@@ -1754,6 +1891,8 @@ function populateMirrors(list, pool) {
     }
     sel.insertBefore(g, tail)
   }
+  if (keep && Array.from(sel.options).some(o => o.value === keep)) sel.value = keep
+  else if (sel.value !== 'auto' && !Array.from(sel.options).some(o => o.value === sel.value)) sel.value = 'auto'
 }
 
 /** 渲染测速结果：每个镜像一行，含耗时/状态与「选用」按钮 */
@@ -1781,7 +1920,8 @@ function renderMirrorSpeeds(res) {
   box.querySelectorAll('button[data-mirror]').forEach(b => {
     b.addEventListener('click', () => {
       $('cfgMirror').value = b.getAttribute('data-mirror')
-      $('cfgMirrorCustom').parentNode.style.display = ($('cfgMirror').value === 'custom') ? '' : 'none'
+      syncMirrorCustomRow()
+      updateMirrorTip()
       toast('已选用「' + b.closest('.ms-row').querySelector('.ms-name').textContent + '」，记得点保存', 'ok')
     })
   })
@@ -2266,8 +2406,8 @@ function renderImportTargets() {
   el.textContent = `灌入目标：${names}（${t.length} 个账号${multi ? '，同时灌入' : ''}）`
   el.className = 'sub'
   el.title = multi
-    ? '这些账号在「音源采集设置 → 服务平台账号」里勾了「参与批量灌入」。同名音源会按哪边可用平台更多来裁决，留多的那个。'
-    : '只灌这一个账号（没有其它账号勾了「参与批量灌入」）。在「音源采集设置 → 服务平台账号」里可勾选更多账号。'
+    ? '这些账号在「音源猎手设置 → 服务平台账号」里勾了「参与批量灌入」。同名音源会按哪边可用平台更多来裁决，留多的那个。'
+    : '只灌这一个账号（没有其它账号勾了「参与批量灌入」）。在「音源猎手设置 → 服务平台账号」里可勾选更多账号。'
 }
 
 function renderAccountSelector(sel) {
@@ -3992,7 +4132,7 @@ async function refreshInstalled() {
     const info = $('insInfo')
     if (info) info.textContent = '未配置服务平台账号'
     const empty = $('insEmpty')
-    if (empty) { empty.hidden = false; empty.textContent = '请先在「音源采集设置 → 服务平台账号」里添加并选中一个账号，再管理其音源' }
+    if (empty) { empty.hidden = false; empty.textContent = '请先在「音源猎手设置 → 服务平台账号」里添加并选中一个账号，再管理其音源' }
     const pubCard = $('pubCard')
     if (pubCard) pubCard.hidden = true
     return
@@ -4887,10 +5027,8 @@ async function handleDataImport(scope) {
   renderMirrorPool(c.mirrorPool)
   if (scope === 'mirrors') {
     populateMirrors(state.mirrors, c.mirrorPool)
-    $('cfgMirror').value = c.mirror || 'auto'
-    if (!$('cfgMirror').value) $('cfgMirror').value = 'auto'
-    $('cfgMirrorCustom').value = c.mirrorCustom || ''
-    $('cfgMirrorCustom').parentNode.style.display = (c.mirror === 'custom') ? '' : 'none'
+    renderMirrorPool(c.mirrorPool)
+    applyMirrorForm(c)
   }
 }
 
@@ -5063,6 +5201,9 @@ async function boot() {
       if (nav && !nav.classList.contains('active')) nav.click()
     }
   } catch (e) {}
+  updateMobileTitle()
+  // 手机端默认收起抽屉；若窗口从窄屏切回宽屏也保证状态干净
+  closeMobileNav()
 }
 
 ;(async function start() {

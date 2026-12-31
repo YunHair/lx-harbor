@@ -2,21 +2,29 @@
 <html lang="zh-CN" data-theme="dark">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#14161c">
 <title>音源港湾 · lx-harbor</title>
-<link rel="stylesheet" href="styles.css?v=22">
+<link rel="stylesheet" href="styles.css?v=23">
 <script src="auth-bg.js?v=4"></script>
 </head>
 <body>
+<!-- 手机端顶栏（桌面端隐藏）：汉堡按钮打开抽屉式侧栏 -->
+<header class="mobile-bar" id="mobileBar">
+  <button class="nav-toggle" id="navToggle" type="button" aria-label="打开导航" aria-controls="sidebar" aria-expanded="false"><span></span><span></span><span></span></button>
+  <div class="mobile-title"><span class="mobile-logo">港</span><span id="mobileTitle">音源库</span></div>
+  <button class="mobile-theme" id="mobileThemeBtn" type="button" title="切换明暗主题" aria-label="切换明暗主题">◐</button>
+</header>
+<div class="nav-backdrop" id="navBackdrop" hidden></div>
 <div class="app">
   <!-- 侧边导航 -->
-  <aside class="sidebar">
+  <aside class="sidebar" id="sidebar">
     <div class="brand">
       <div class="brand-logo">港</div>
         <div class="brand-text">
           <div class="brand-title">音源港湾</div>
           <div class="brand-sub">lx-harbor · Subsonic 桥接版</div>
-          <div class="brand-sub">PC 版 v1.0.5</div>
+          <div class="brand-sub">PC 版 v1.0.6</div>
         </div>
         <span class="job-chip" id="jobChip" hidden title="当前有任务在运行；此时再点采集/检测/灌入会被拒绝并记入日志"></span>
     </div>
@@ -26,11 +34,12 @@
       <button class="nav-item" data-view="installed"><span class="ni">☰</span>已灌入</button>
       <button class="nav-item" data-view="quarantine"><span class="ni">⛨</span>混淆隔离</button>
       <button class="nav-item" data-view="collections"><span class="ni">⇉</span>采集源</button>
-      <button class="nav-item" data-view="settings"><span class="ni">⚙</span>音源采集设置</button>
-      <button class="nav-item" data-view="subsonic"><span class="ni">♪</span>Subsonic设置</button>
-      <button class="nav-item" data-view="subsonic-debug"><span class="ni">◉</span>Subsonic调试</button>
+      <button class="nav-item" data-view="settings"><span class="ni">⚙</span>音源猎手设置</button>
       <button class="nav-item" data-view="ai-review"><span class="ni">✦</span>AI 复检</button>
       <button class="nav-item" data-view="logs"><span class="ni">▤</span>日志</button>
+      <div class="nav-divider" role="separator"><span>在线音源</span></div>
+      <button class="nav-item" data-view="subsonic"><span class="ni">♪</span>Subsonic设置</button>
+      <button class="nav-item" data-view="subsonic-debug"><span class="ni">◉</span>Subsonic调试</button>
     </nav>
     <div class="sidebar-foot">
       <div class="conn" id="connChip" title="推送服务端连接状态；未连接时音源库仍显示本地数据，不代表服务端现状"><span class="dot"></span><span id="connText">未连接</span></div>
@@ -420,21 +429,37 @@
         </div>
       </header>
 
-      <div class="card">
-        <h3 class="card-title">GitHub 爬取</h3>
+      <nav class="set-nav" aria-label="采集源配置分区">
+        <a href="#col-gh"><span class="sn-i">⇉</span>GitHub 爬取</a>
+        <a href="#col-search"><span class="sn-i">⌕</span>搜索发现</a>
+        <a href="#col-schedule"><span class="sn-i">◷</span>定时爬取</a>
+        <a href="#col-repos"><span class="sn-i">▤</span>仓库清单</a>
+        <a href="#col-external"><span class="sn-i">⇗</span>站外分发源</a>
+        <a href="#col-hubs"><span class="sn-i">◎</span>特征库与采集站</a>
+      </nav>
+
+      <div class="card set-card" id="col-gh">
+        <div class="set-head">
+          <span class="set-ico">⇉</span>
+          <div class="set-head-main">
+            <h3 class="card-title">GitHub 爬取</h3>
+            <p class="set-desc">Token、raw 加速镜像、爬取代理 / 代理策略、并发与超时，以及检测行为</p>
+          </div>
+        </div>
         <div class="grid-form">
           <label class="field"><span>GitHub Token（可选，提升限额至 5000/小时）</span><input class="input" id="cfgToken" type="password" placeholder="ghp_xxx"></label>
-          <label class="field"><span>raw 加速镜像</span>
+          <label class="field"><span>raw 加速镜像（GitHub 文件加速）</span>
             <div class="mirror-row">
               <select class="input" id="cfgMirror">
                 <option value="auto">自动（直连优先，失败自动切换）</option>
                 <!-- 各镜像项由 JS 依后端 mirrors 动态生成（v1.9.13：新增镜像不用再改这里） -->
-                <option value="custom">自定义…（在下方填写）</option>
+                <option value="custom">自定义…（在下方填写加速地址）</option>
               </select>
               <button class="btn ghost" id="btnMirrorTest" type="button" title="逐个镜像实测耗时，挑最快的直接选用">测速</button>
             </div>
+            <span class="hint mirror-tip" id="mirrorCurrentTip">读取当前镜像…</span>
           </label>
-          <label class="field" id="rowMirrorCustom" style="display:none"><span>自定义镜像基址</span><input class="input" id="cfgMirrorCustom" type="text" placeholder="https://your-mirror.example.com"></label>
+          <label class="field" id="rowMirrorCustom" style="display:none"><span>自定义加速地址（前缀基址，自动拼在 GitHub 链接前）</span><input class="input" id="cfgMirrorCustom" type="text" placeholder="https://your-mirror.example.com" autocomplete="off" spellcheck="false"><span class="hint">填在「自定义…」里保存后会一直生效；刷新页面仍会保持你选中的镜像 / 地址。</span></label>
           <label class="field"><span>爬取代理（可选）</span>
             <div class="mirror-row">
               <input class="input" id="cfgCrawlProxy" type="text" placeholder="http://代理地址:端口，如 http://proxy.example.com:7890">
@@ -491,9 +516,15 @@
         </div>
       </div>
 
-      <div class="card">
-        <h3 class="card-title">GitHub 搜索发现</h3>
-        <div class="field-row">
+      <div class="card set-card" id="col-search">
+        <div class="set-head">
+          <span class="set-ico">⌕</span>
+          <div class="set-head-main">
+            <h3 class="card-title">GitHub 搜索发现</h3>
+            <p class="set-desc">用关键词在 GitHub 搜索新仓库，作为内置种子仓库之外的增量补充</p>
+          </div>
+        </div>
+        <div class="field-row" style="margin-top:0">
           <label class="chk"><input type="checkbox" id="cfgSearchEnabled"><span><strong>开启关键词搜索发现</strong>：用下方关键词在 GitHub 搜索新仓库（按 stars 排序），作为内置 35 个种子之外的<strong>增量补充</strong>，自动收录新音源仓库（不替换种子，已收录的不会重复爬）</span></label>
         </div>
         <div class="grid-form">
@@ -508,8 +539,14 @@
         <div class="field-row"><span class="hint" style="width:auto">搜索发现只在「开始爬取 / 定时爬取」时触发（定向爬取 reposOverride 不触发）。关键词越贴近「洛雪音源」语义，搜到的越准；匿名搜索限额较低，填入 GitHub Token 可提升配额。内容验真每个仓库额外消耗约 3 次 API 请求。</span></div>
       </div>
 
-      <div class="card">
-        <h3 class="card-title">定时爬取（增量发现新音源）</h3>
+      <div class="card set-card" id="col-schedule">
+        <div class="set-head">
+          <span class="set-ico">◷</span>
+          <div class="set-head-main">
+            <h3 class="card-title">定时爬取（增量发现新音源）</h3>
+            <p class="set-desc">按间隔自动增量爬取新音源，并可勾选爬取结束后自动检测与灌入</p>
+          </div>
+        </div>
         <div class="grid-form">
           <label class="field"><span>爬取间隔（小时）</span><input class="input" id="cfgCrawlHours" type="number" min="1" max="720"></label>
           <label class="field"><span>只爬近期更新的仓库（天，0=不限，单个「采集」同样生效）</span><input class="input" id="cfgCrawlSinceDays" type="number" min="0" max="365"></label>
@@ -524,9 +561,15 @@
         <p class="hint"><strong>时间窗</strong>：设为 60 表示只爬 60 天内有「新提交或新发布 Release」的仓库（既无提交又无新发布的静默仓库整仓跳过，省 GitHub 配额），新发布的 release 资产也只收时间窗内的；<strong>树内文件不受此限制</strong>——活跃仓库里老文件的变更仍靠内容判重发现。填 0 关闭。</p>
       </div>
 
-      <div class="card">
-        <h3 class="card-title">仓库清单（全部可管理）</h3>
-        <p class="hint">内置 35 个 + 你追加的 + 搜索发现的，<strong>全部可勾选「禁用」（本次不爬）或「删除」</strong>。删掉的内置仓库点「恢复默认仓库」即可找回。</p>
+      <div class="card set-card" id="col-repos">
+        <div class="set-head">
+          <span class="set-ico">▤</span>
+          <div class="set-head-main">
+            <h3 class="card-title">仓库清单（全部可管理）</h3>
+            <p class="set-desc">内置、追加与搜索发现的仓库都在这里，可逐条禁用、删除或恢复默认</p>
+          </div>
+        </div>
+        <p class="hint" style="margin-top:0">内置 35 个 + 你追加的 + 搜索发现的，<strong>全部可勾选「禁用」（本次不爬）或「删除」</strong>。删掉的内置仓库点「恢复默认仓库」即可找回。</p>
         <div class="field-row">
           <label class="chk"><input type="checkbox" id="cfgCrawlLatestOnly"><span><strong>同组音源只保留最新版</strong>：文件名相同、只差结尾版本号的脚本归为一组（如 <code>xinghai-music-sourcev2.3.1.js … v2.3.17.js</code>），每组只收一个，旧版本不下载也不入库。判定时<strong>以页面表格标注的版本号与更新时间为准</strong>，其次看文件名里的版本号，最后用文件更新时间兜底；页面版本与文件名不一致时以页面为准（真站出现过文件名写 v2.3.17、实际是 v3.2.17）。一组内既分不出版本也分不出时间的，全部保留，交给内容指纹去重裁决。</span></label>
         </div>
@@ -549,9 +592,15 @@
         <div id="blockedBox" style="margin-top:10px"></div>
       </div>
 
-      <div class="card">
-        <h3 class="card-title">站外分发源（Pages / 自建域名 / 直链）</h3>
-        <p class="hint">有些作者不把音源放在 GitHub 仓库里，而是由 CI 部署到 Cloudflare Pages、GitHub Pages、自建域名或对象存储（Git 树里看不到 .js，旧采集口径判死属口径边界，不是仓库失效）。把<strong>直链脚本地址</strong>、<strong>分发首页</strong>或<strong>压缩包地址</strong>加到这里即可采集：直链直接验真入库，首页同时认 <code>href/src</code> 链接和页面上以纯文本给出的导入地址，压缩包解压后挑真音源脚本。验真闸门与 GitHub 通道完全一致（宿主插件/适配层判死、<code>plugin.json</code> 安装包拒收、疑似度 ≥4），不消耗 GitHub API 配额。</p>
+      <div class="card set-card" id="col-external">
+        <div class="set-head">
+          <span class="set-ico">⇗</span>
+          <div class="set-head-main">
+            <h3 class="card-title">站外分发源（Pages / 自建域名 / 直链）</h3>
+            <p class="set-desc">采集不放在 GitHub 仓库里的音源：Cloudflare Pages、自建域名、直链或压缩包</p>
+          </div>
+        </div>
+        <p class="hint" style="margin-top:0">有些作者不把音源放在 GitHub 仓库里，而是由 CI 部署到 Cloudflare Pages、GitHub Pages、自建域名或对象存储（Git 树里看不到 .js，旧采集口径判死属口径边界，不是仓库失效）。把<strong>直链脚本地址</strong>、<strong>分发首页</strong>或<strong>压缩包地址</strong>加到这里即可采集：直链直接验真入库，首页同时认 <code>href/src</code> 链接和页面上以纯文本给出的导入地址，压缩包解压后挑真音源脚本。验真闸门与 GitHub 通道完全一致（宿主插件/适配层判死、<code>plugin.json</code> 安装包拒收、疑似度 ≥4），不消耗 GitHub API 配额。</p>
         <div id="externalList" class="repo-list"></div>
         <div class="repo-add">
           <input class="input" id="externalAddInput" type="text" placeholder="添加站外源：https://xxx.pages.dev/lx.js 或首页 / .zip 地址">
@@ -562,14 +611,19 @@
         <p class="hint" style="margin-top:2px"><strong>时间窗口径</strong>：站外源没有 Git 提交/发布时间，设了「只爬近期更新的仓库（N 天）」时按<strong>响应体指纹是否变化</strong>判定——内容没变就当「N 天内没有新音源」整源跳过，内容变了才采，首次采集一律放行；N=0 则每轮全采。首页里同组多版本直链照旧按「同组音源只保留最新版」开关处理，直链本身天然只有一版。</p>
       </div>
 
-      <div class="card">
-        <div class="card">
-          <h3 class="card-title">采集特征库（非音源脚本不采集）</h3>
-          <p class="hint">候选路径/文件名含以下关键词的<strong>不采集</strong>（子串匹配、忽略大小写），每行一条。内置「示例音源/插件/模板」等；判定「缺少洛雪音源特征」的非音源脚本会<strong>自动入册</strong>（上限 300 条），误加的直接删行即可。改动随「保存设置」生效。</p>
-          <textarea class="input" id="cfgCrawlerBlockPatterns" rows="6" style="width:100%;font-family:monospace" placeholder="示例音源&#10;插件"></textarea>
+      <div class="card set-card" id="col-hubs">
+        <div class="set-head">
+          <span class="set-ico">◎</span>
+          <div class="set-head-main">
+            <h3 class="card-title">特征库与音源采集站</h3>
+            <p class="set-desc">设置不采集的非音源特征关键词，并挂接第三方音源筛选站直接采集站点实测可用的音源</p>
+          </div>
         </div>
-        <h3 class="card-title">音源采集站</h3>
-        <p class="hint">把第三方音源筛选站（lxhub 类）挂进来，lx-hunter 直接上去把<strong>站点实测可用</strong>的音源采回来。站点类型自动识别（deerwan 系 / zlyon 系），判重走站点自带的 sha256 —— 与 lx-hunter 内容指纹同算法，<strong>无需下载脚本即可去重</strong>；只有真正新增的条目会在检测 / 巡检时才下载一次。站点判定为可用的先入库，本地检测与巡检负责复检。</p>
+        <h4 class="set-sec">采集特征库（非音源脚本不采集）</h4>
+        <p class="hint" style="margin-top:0">候选路径/文件名含以下关键词的<strong>不采集</strong>（子串匹配、忽略大小写），每行一条。内置「示例音源/插件/模板」等；判定「缺少洛雪音源特征」的非音源脚本会<strong>自动入册</strong>（上限 300 条），误加的直接删行即可。改动随「保存设置」生效。</p>
+        <textarea class="input" id="cfgCrawlerBlockPatterns" rows="6" style="width:100%;font-family:monospace" placeholder="示例音源&#10;插件"></textarea>
+        <h4 class="set-sec">音源采集站</h4>
+        <p class="hint" style="margin-top:0">把第三方音源筛选站（lxhub 类）挂进来，lx-hunter 直接上去把<strong>站点实测可用</strong>的音源采回来。站点类型自动识别（deerwan 系 / zlyon 系），判重走站点自带的 sha256 —— 与 lx-hunter 内容指纹同算法，<strong>无需下载脚本即可去重</strong>；只有真正新增的条目会在检测 / 巡检时才下载一次。站点判定为可用的先入库，本地检测与巡检负责复检。</p>
         <div id="hubList" class="repo-list"></div>
         <div class="repo-add">
           <input class="input" id="hubAddInput" type="text" placeholder="添加采集站：https://lxhub.example.com 或 .../data.json">
@@ -584,16 +638,30 @@
     <!-- ===== 设置 ===== -->
     <section class="view" id="view-settings">
       <header class="view-head">
-        <div><h1>音源采集设置</h1><p class="sub">音源采集、服务平台账号、灌入与巡检规则、定时任务、AI 复检与数据管理</p></div>
+        <div><h1>音源猎手设置</h1><p class="sub">服务平台账号、访问登录、灌入与健康巡检规则、追更与数据管理</p></div>
         <div class="head-actions">
-          <button class="btn primary" id="btnSaveCfg">保存</button>
           <button class="btn" id="btnTestConn">测试连接</button>
+          <button class="btn primary" id="btnSaveCfg">保存</button>
         </div>
       </header>
+      <nav class="set-nav" aria-label="设置分区">
+        <a href="#set-accounts"><span class="sn-i">◈</span>服务平台账号</a>
+        <a href="#set-auth"><span class="sn-i">⛨</span>访问账号</a>
+        <a href="#set-import"><span class="sn-i">⇪</span>灌入规则</a>
+        <a href="#set-patrol"><span class="sn-i">♻</span>健康巡检</a>
+        <a href="#set-data"><span class="sn-i">▤</span>数据与搬家</a>
+        <span class="set-nav-note">改动后点右上角「保存」生效</span>
+      </nav>
 
-      <div class="card">
-        <h3 class="card-title">服务平台账号</h3>
-        <p class="hint">可配置多个平台、多个账号（如自建 LX Server、Geelonn LX Server、Songloft 内 lxmusic 插件、MusicSync）。<b>同步 / 巡检 / 撤回 / 公共音源清理 / 已灌入列表只作用于「当前选中账号」；只有灌入可以多选</b>——在账号详情里勾「参与批量灌入」后，灌入会同时打进所有勾了的账号（同名音源会对比哪边可用平台更多，留多的那个）。灌入记录按平台分账号保存。点账号右侧「设为当前」即可切换。内置 Subsonic 桥接的对外账号、音质、平台与调试台请到左侧「Subsonic设置」页修改。</p>
+      <div class="card set-card" id="set-accounts">
+        <div class="set-head">
+          <span class="set-ico">◈</span>
+          <div class="set-head-main">
+            <h3 class="card-title">服务平台账号</h3>
+            <p class="set-desc">配置推送与灌入目标：LX Server、Geelonn、Songloft、MusicSync 或 Subsonic 桥接</p>
+          </div>
+        </div>
+        <p class="hint" style="margin-top:0">可配置多个平台、多个账号（如自建 LX Server、Geelonn LX Server、Songloft 内 lxmusic 插件、MusicSync）。<b>同步 / 巡检 / 撤回 / 公共音源清理 / 已灌入列表只作用于「当前选中账号」；只有灌入可以多选</b>——在账号详情里勾「参与批量灌入」后，灌入会同时打进所有勾了的账号（同名音源会对比哪边可用平台更多，留多的那个）。灌入记录按平台分账号保存。点账号右侧「设为当前」即可切换。内置 Subsonic 桥接的对外账号、音质、平台与调试台请到左侧「Subsonic设置」页修改。</p>
         <div id="platformList" class="acct-list"></div>
         <button class="btn" id="btnAddAccount">+ 添加账号</button>
         <div class="card account-form" id="accountForm" hidden>
@@ -628,9 +696,15 @@
         </div>
       </div>
 
-      <div class="card">
-        <h3 class="card-title">访问账号（登录）<span class="data-block-sub" style="margin-left:8px">仅 Web/Docker 版</span></h3>
-        <p class="hint" id="authCardHint">未登录时所有功能不可用。首个注册的账号自动成为管理员；管理员可在下方添加 / 删除账号。桌面版（Electron）本地使用，不需要登录。</p>
+      <div class="card set-card" id="set-auth">
+        <div class="set-head">
+          <span class="set-ico">⛨</span>
+          <div class="set-head-main">
+            <h3 class="card-title">访问账号（登录）<span class="data-block-sub">仅 Web/Docker 版</span></h3>
+            <p class="set-desc">管理登录工作台的管理员与普通账号，支持改密码与退出登录</p>
+          </div>
+        </div>
+        <p class="hint" style="margin-top:0" id="authCardHint">未登录时所有功能不可用。首个注册的账号自动成为管理员；管理员可在下方添加 / 删除账号。桌面版（Electron）本地使用，不需要登录。</p>
         <div id="userList" class="acct-list"></div>
         <div class="repo-add" id="userAddRow" hidden>
           <input class="input" id="userNewName" type="text" placeholder="新账号名（2–32 位字母数字下划线中文）" style="max-width:280px">
@@ -655,9 +729,15 @@
         </div>
       </div>
 
-      <div class="card">
-        <h3 class="card-title">灌入规则（同名音源怎么处理）</h3>
-        <div class="field-row">
+      <div class="card set-card" id="set-import">
+        <div class="set-head">
+          <span class="set-ico">⇪</span>
+          <div class="set-head-main">
+            <h3 class="card-title">灌入规则（同名音源怎么处理）</h3>
+            <p class="set-desc">决定新音源灌入服务端时，遇到同名旧脚本是替换、跳过还是改名并存</p>
+          </div>
+        </div>
+        <div class="field-row" style="margin-top:0">
           <label class="chk"><input type="checkbox" id="cfgReplaceSame"><span>同名且无法判定是否同一音源时，<strong>自动替换服务端旧版</strong>（先删后传；关闭则改名并存上传）</span></label>
         </div>
         <div class="field-row">
@@ -677,8 +757,14 @@
         <p class="hint">注意「自动替换服务端同名旧版」<strong>只在第 7 条生效</strong>，它不是「所有同名都替换 —— 前 6 条命中哪条就按哪条走。另外：名字不作为服务端主键的平台（MusicSync）同名本来就能共存，第 5、7 条会直接新增为独立条目，不做无意义的改名。</p>
       </div>
 
-      <div class="card">
-        <h3 class="card-title">健康巡检（已灌入音源定期重测）</h3>
+      <div class="card set-card" id="set-patrol">
+        <div class="set-head">
+          <span class="set-ico">♻</span>
+          <div class="set-head-main">
+            <h3 class="card-title">健康巡检（已灌入音源定期重测）</h3>
+            <p class="set-desc">定时重测已灌入的音源，按连续失效次数自动禁用或删除，并支持脚本更新追更</p>
+          </div>
+        </div>
         <div class="grid-form">
           <label class="field"><span>巡检间隔（小时）</span><input class="input" id="cfgPatrolHours" type="number" min="1" max="720"></label>
           <label class="field"><span>失败后的重试间隔（分钟）</span><input class="input" id="cfgPatrolRetryMinutes" type="number" min="1" max="1440" step="1"></label>
@@ -709,8 +795,14 @@
         <p class="hint"><strong>推送服务端没开时，不会再一分钟试一次</strong>：巡检第一步要读服务端音源列表，连不上就整轮失败；旧版失败后不记录「已经试过」，于是每分钟核对都算「到期」，日志被失败刷满。现在失败后按上面的「失败后的重试间隔」退避（默认 15 分钟，最久不超过巡检间隔），日志会写明下次重试时间。巡检只<strong>重测</strong>已灌入的音源，不会灌入新音源；不需要自动巡检就直接取消勾选「启用定时巡检」。</p>
       </div>
 
-      <div class="card">
-        <h3 class="card-title">数据</h3>
+      <div class="card set-card" id="set-data">
+        <div class="set-head">
+          <span class="set-ico">▤</span>
+          <div class="set-head-main">
+            <h3 class="card-title">数据与搬家</h3>
+            <p class="set-desc">音源库导入导出、手动删除记录管理，以及仓库 / 采集站 / 加速镜像配置的备份迁移</p>
+          </div>
+        </div>
 
         <div class="data-block">
           <div class="data-block-title">音源库</div>
@@ -774,11 +866,24 @@
       <header class="view-head">
         <div><h1>Subsonic设置</h1><p class="sub">TrackFerry 等客户端的在线音源：账号密码、最高音质、启用平台、超时/缓存、日志、网易云 Cookie 与 /health</p></div>
       </header>
+      <nav class="set-nav" aria-label="Subsonic 设置分区">
+        <a href="#bridge-account"><span class="sn-i">♪</span>账号与连接</a>
+        <a href="#bridge-quality"><span class="sn-i">◈</span>音质与启用平台</a>
+        <a href="#bridge-health"><span class="sn-i">♻</span>健康检查与缓存</a>
+        <a href="#bridgeAdvanced"><span class="sn-i">⚙</span>高级设置</a>
+      </nav>
 
       <!-- 内置 Subsonic 桥接（原 lx-subsonic-bridge，统一版专用；非统一版自动隐藏） -->
-      <div class="card" id="bridgeCard" hidden>
-        <h3 class="card-title">内置 Subsonic 桥接（TrackFerry 等客户端在线音源）<span class="data-block-sub" style="margin-left:8px">统一版</span></h3>
-        <p class="hint">这就是原 lx-subsonic-bridge 的全部能力，已并入本服务：音源灌入后直接经 <code>/rest</code> 对外提供 Subsonic / OpenSubsonic 接口，TrackFerry 等客户端填下面的服务器地址和账号即可。账号、音质、启用平台、超时/缓存、日志级别与网易云 Cookie 都在这里设置（不再需要改环境变量），改完立即生效并写入数据目录，重启后保持。</p>
+      <div class="card set-card" id="bridgeCard" hidden>
+        <div class="set-head">
+          <span class="set-ico">♪</span>
+          <div class="set-head-main">
+            <h3 class="card-title">内置 Subsonic 桥接（TrackFerry 等客户端在线音源）<span class="data-block-sub">统一版</span></h3>
+            <p class="set-desc">音源灌入后直接经 /rest 对外提供 Subsonic / OpenSubsonic 接口，改动立即生效并写入数据目录</p>
+          </div>
+        </div>
+        <p class="hint" style="margin-top:0">这就是原 lx-subsonic-bridge 的全部能力，已并入本服务：音源灌入后直接经 <code>/rest</code> 对外提供 Subsonic / OpenSubsonic 接口，TrackFerry 等客户端填下面的服务器地址和账号即可。账号、音质、启用平台、超时/缓存、日志级别与网易云 Cookie 都在这里设置（不再需要改环境变量），改完立即生效并写入数据目录，重启后保持。</p>
+        <h4 class="set-sec" id="bridge-account">账号与连接</h4>
         <div class="grid-form">
           <label class="field"><span>服务器地址（客户端填这个）</span>
             <span style="display:flex;gap:6px"><input class="input" id="bridgeServerUrl" readonly><button class="btn sm" id="btnBridgeCopyUrl" type="button">复制</button></span>
@@ -791,13 +896,14 @@
             <span class="pwd-wrap"><input class="input" id="bridgeNewPwd" type="password" placeholder="留空不修改" autocomplete="new-password"><button type="button" class="pwd-eye" id="bridgePwdEye" title="显示密码">👁</button></span>
           </label>
         </div>
-        <div class="row-form">
+        <div class="row-form" style="margin-top:12px">
           <button class="btn primary" id="btnBridgeSaveAccount">保存账号</button>
           <span class="muted" id="bridgeAccountInfo"></span>
         </div>
         <p class="hint" id="bridgeDefaultWarn" hidden style="color:var(--warn)"><strong>仍在用默认密码 trackferry</strong>：建议改成强密码，保存后记得同步更新 TrackFerry 里已配置的音源账号密码。</p>
 
-        <div class="grid-form" style="margin-top:12px">
+        <h4 class="set-sec" id="bridge-quality">音质与启用平台</h4>
+        <div class="grid-form">
           <label class="field"><span>最高音质（MAX_QUALITY）</span>
             <select class="input" id="bridgeMaxQuality">
               <option value="128k">128k</option>
@@ -823,7 +929,7 @@
         </div>
         <p class="hint">最高音质决定客户端请求无损（format=flac / raw）或超过 320k 时向音源脚本要到的上限；客户端明确请求 128k / 320k 时仍按其要求返回。启用平台决定搜索与取链只走哪些平台（取消勾选某个平台后，它的歌不会再被搜到或播放）；某项平台暂时没脚本支持时勾了也不会生效，导入支持它的脚本后自动启用。改动立即生效。</p>
 
-        <h4 class="card-title" style="margin-top:14px">健康检查与缓存</h4>
+        <h4 class="set-sec" id="bridge-health">健康检查与缓存</h4>
         <div class="row-form">
           <button class="btn" id="btnBridgeHealth" type="button">刷新 /health 状态</button>
           <button class="btn" id="btnBridgeClearCache" type="button" title="清空内存里的直链 / 搜索 / 封面缓存（不删任何脚本与账号）；刚换完音质想立刻重新取链时用">清空桥接缓存</button>
@@ -832,8 +938,9 @@
         <pre id="bridgeHealthBox" class="hint" style="margin:8px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;max-height:220px;overflow:auto;white-space:pre-wrap;font-family:ui-monospace,Consolas,monospace;font-size:12px">正在读取桥接状态…</pre>
         <p class="hint" style="margin-top:6px">搜索测试、播放器、Subsonic API 控制台与运行日志已整合进左侧栏「Subsonic调试」，无需再单独打开 <code>/debug</code> 页面；<code>/debug</code> 现在只会跳转到「Subsonic调试」。</p>
 
-        <details class="data-more" id="bridgeAdvanced" style="margin-top:10px">
+        <details class="data-more set-advanced" id="bridgeAdvanced">
           <summary>高级设置（超时、缓存、日志级别、网易云 Cookie）</summary>
+          <h4 class="set-sec">超时、缓存、日志与网易云 Cookie</h4>
           <div class="grid-form" style="margin-top:8px">
             <label class="field"><span>搜索总预算 (ms，SEARCH_TIMEOUT_MS)</span><input class="input" id="bridgeSearchTimeout" type="number" min="800" max="15000" step="100"></label>
             <label class="field"><span>单平台搜索超时 (ms，REQUEST_TIMEOUT_MS)</span><input class="input" id="bridgeRequestTimeout" type="number" min="1000" max="30000" step="100"></label>
@@ -1123,7 +1230,7 @@
 <script src="sorters.js?v=30"></script>
 <script src="sourceLabel.js?v=1"></script>
 <script src="web-bridge.js?v=64"></script>
-<script src="app.js?v=108"></script>
+<script src="app.js?v=109"></script>
 <script src="subsonic-debug.js?v=1"></script>
 </body>
 </html>
