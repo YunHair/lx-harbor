@@ -3,21 +3,22 @@ import path from 'node:path'
 import { createHash, randomBytes, timingSafeEqual, scryptSync } from 'node:crypto'
 
 /**
- * 账号存储：把用户名 / 密码哈希保存在数据目录，支持在网页里改密码。
+ * 账号存储：把内置 Subsonic 桥接的用户名 / 密码哈希保存在数据目录。
  *
  * 密码哈希：scrypt（Node 内置），格式 scrypt$<saltHex>$<derivedHex>
- * 首次启动时如果存在 SUBSONIC_PASSWORD，会用它建立账号，之后以文件为准。
+ * 账号在 Web 工作台「设置 → 内置 Subsonic 桥接」里配置（不再从环境变量读取）：
+ *  - 首次启动生成默认账号 trackferry / trackferry（source=default），界面会提示尽快修改；
+ *  - 之后以文件为准，重启 / 升级镜像不会覆盖已在界面里改过的账号。
  */
 export class AccountStore {
-  constructor({ file, logger, fallbackUser = 'trackferry', fallbackPassword = 'trackferry' }) {
+  constructor({ file, logger }) {
     this.file = file
     this.logger = logger
-    this.fallbackUser = fallbackUser
     this.account = null
-    this.load(fallbackPassword)
+    this.load()
   }
 
-  load(fallbackPassword) {
+  load() {
     try {
       const raw = JSON.parse(fs.readFileSync(this.file, 'utf8'))
       if (raw && typeof raw.user === 'string' && typeof raw.hash === 'string') {
@@ -29,14 +30,14 @@ export class AccountStore {
       }
     } catch {}
     this.account = {
-      user: this.fallbackUser,
-      hash: hashPassword(fallbackPassword),
+      user: DEFAULT_USER,
+      hash: hashPassword(DEFAULT_PASSWORD),
       updated: new Date().toISOString(),
-      source: 'env',
+      source: 'default',
     }
-    this._rememberPassword(String(fallbackPassword))
+    this._rememberPassword(DEFAULT_PASSWORD)
     this.save()
-    this.logger?.info(`已创建账号 ${this.account.user}（来自 SUBSONIC_PASSWORD）`)
+    this.logger?.info(`已创建默认 Subsonic 账号 ${DEFAULT_USER}（请到 Web 工作台「设置 → 内置 Subsonic 桥接」修改用户名和密码）`)
   }
 
   save() {
@@ -47,12 +48,46 @@ export class AccountStore {
   }
 
   get user() {
-    return this.account?.user || this.fallbackUser
+    return this.account?.user || DEFAULT_USER
   }
 
-  isDefaultPassword(password) {
-    // 仅用于提示“仍在使用默认密码”
-    return String(password) === this.fallbackUser && this.account?.source === 'env'
+  /** 是否仍在使用默认密码（用于界面提醒与启动告警） */
+  isDefaultPassword() {
+    return this.account?.secret === DEFAULT_PASSWORD
+  }
+
+  /**
+   * 设置账号（Web 工作台已登录管理员使用，不需要旧密码）。
+   *  username 留空/不传 = 不改用户名；newPassword 留空/不传 = 不改密码。
+   */
+  setCredentials({ user, newPassword } = {}) {
+    const next = { ...this.account, updated: new Date().toISOString(), source: 'ui' }
+    if (typeof user === 'string' && user.trim()) {
+      const u = user.trim()
+      if (!/^[A-Za-z0-9_.\-\u4e00-\u9fa5]{1,64}$/.test(u)) {
+        const err = new Error('用户名仅支持字母、数字、中文、点、横线、下划线（1–64 位）')
+        err.code = 'bad_user'
+        throw err
+      }
+      next.user = u
+    }
+    if (typeof newPassword === 'string' && newPassword !== '') {
+      if (newPassword.length < 6) {
+        const err = new Error('新密码至少 6 位')
+        err.code = 'weak_password'
+        throw err
+      }
+      if (newPassword.length > 128) {
+        const err = new Error('新密码过长')
+        err.code = 'weak_password'
+        throw err
+      }
+      next.hash = hashPassword(newPassword)
+    }
+    this.account = next
+    if (typeof newPassword === 'string' && newPassword !== '') this._rememberPassword(newPassword)
+    this.save()
+    return { user: this.account.user, source: this.account.source, updated: this.account.updated }
   }
 
   /** Subsonic 令牌登录：md5(口令 + salt)，与标准 Subsonic 一致；口令只在内存中短暂使用 */
@@ -167,6 +202,9 @@ export class AccountStore {
 }
 
 const md5Hex = (value) => createHash('md5').update(value).digest('hex')
+
+export const DEFAULT_USER = 'trackferry'
+export const DEFAULT_PASSWORD = 'trackferry'
 
 export function hashPassword(password) {
   const salt = randomBytes(16)

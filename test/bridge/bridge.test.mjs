@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
+import { AccountStore } from '../../src/bridge/account-store.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const PORT = 4600 + Math.floor(Math.random() * 300)
@@ -13,6 +14,8 @@ const PASSWORD = 'testpass'
 const BASE = `http://127.0.0.1:${PORT}`
 const SOURCE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'lx-bridge-src-'))
 const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'lx-harbor-data-'))
+// 账号不再来自环境变量：启动前在数据目录写好账号文件（等价于界面里设置过账号）
+new AccountStore({ file: path.join(SOURCE_DIR, '.lxbridge-account.json') }).setCredentials({ user: USER, newPassword: PASSWORD })
 
 const md5 = (s) => createHash('md5').update(s).digest('hex')
 const salt = 'abcdef0123456789'
@@ -56,8 +59,6 @@ const child = spawn(process.execPath, [path.join(ROOT, 'server.mjs')], {
     ...process.env,
     PORT: String(PORT),
     HOST: '127.0.0.1',
-    SUBSONIC_USER: USER,
-    SUBSONIC_PASSWORD: PASSWORD,
     LX_SOURCE_FILE: path.join(ROOT, 'test/bridge/fixtures/mock-source.js'),
     LX_SOURCE_DIR: SOURCE_DIR,
     DATA_DIR,

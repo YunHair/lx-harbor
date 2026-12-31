@@ -205,6 +205,10 @@
     crawlStart: (opts) => call('/api/crawl', opts || {}),
     autoPipeline: () => call('/api/auto-pipeline', {}),
     harborInfo: () => call('/api/harbor/info'),
+    // 内置 Subsonic 桥接：状态 / 账号 / 设置（统一版设置页「内置 Subsonic 桥接」卡片）
+    bridgeInfo: () => call('/api/bridge/info'),
+    bridgeSetAccount: (user, newPassword) => call('/api/bridge/account', { user, newPassword }),
+    bridgeSetSettings: patch => call('/api/bridge/settings', patch || {}),
     hubsGet: () => call('/api/hubs'),
     hubsTest: url => call('/api/hubs/test', { url }),
     hubsAdd: (url, name, detect) => call('/api/hubs', { url, name, detect }),

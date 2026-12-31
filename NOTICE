@@ -33,6 +33,12 @@ Modifications by lx-harbor contributors (2026):
 - Added container packaging, integration tests and CI/CD for GHCR publishing.
 - Fixed src/core/net.js readText(); the upstream timeout AbortController was
   never wired to the response body, so a stalled mirror could hang imports.
+- Added a "Built-in Subsonic bridge" card in the Web workbench settings page
+  (src/bridge/admin.mjs + /api/bridge/* routes): configure the Subsonic
+  username/password, max quality and debug-UI toggle there (persisted in the
+  data directory) instead of environment variables, and access the /debug and
+  /health bridge pages (embed or open) directly from settings. Signed-in
+  workbench sessions may open /debug without re-entering HTTP Basic credentials.
 - Restored the upstream bridge's per-endpoint access logging and graceful
   shutdown window in the unified entrypoint, and added TrackFerry compatibility
   deep tests (test/trackferry.test.mjs) covering auth modes, short-ID restart

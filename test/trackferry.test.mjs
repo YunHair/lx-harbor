@@ -22,6 +22,7 @@ import assert from 'node:assert/strict'
 
 import { BridgeService } from '../src/bridge/bridge-service.mjs'
 import { createHandler } from '../src/bridge/subsonic-api.mjs'
+import { AccountStore } from '../src/bridge/account-store.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const PORT = 5300 + Math.floor(Math.random() * 300)
@@ -31,6 +32,8 @@ const PASSWORD = 'tf-deep-pass-123'
 const SOURCE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'lx-tf-src-'))
 const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'lx-tf-data-'))
 const CHAOS = path.join(ROOT, 'test/trackferry/fixtures/chaos-source.js')
+// 账号不再来自环境变量：启动前写好账号文件（等价于界面里设置过账号）
+new AccountStore({ file: path.join(SOURCE_DIR, '.lxbridge-account.json') }).setCredentials({ user: USER, newPassword: PASSWORD })
 
 const md5 = (s) => createHash('md5').update(s).digest('hex')
 const basic = 'Basic ' + Buffer.from(`${USER}:${PASSWORD}`, 'utf8').toString('base64')
@@ -65,8 +68,6 @@ function startServer() {
       DATA_DIR,
       LX_SOURCE_DIR: SOURCE_DIR,
       LX_SOURCE_FILE: CHAOS,
-      SUBSONIC_USER: USER,
-      SUBSONIC_PASSWORD: PASSWORD,
       BRIDGE_MOCK_SEARCH: '1',
       MAX_QUALITY: 'flac',
       RESOLVE_TIMEOUT_MS: '600',

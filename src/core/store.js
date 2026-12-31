@@ -370,7 +370,7 @@ class Store {
         type: 'subsonic',
         name: '内置 Subsonic 桥接',
         url: bridgeUrl,
-        username: process.env.SUBSONIC_USER || 'trackferry',
+        username: 'trackferry',
         password: '',
         timeoutMs: 25000,
         enabled: true,

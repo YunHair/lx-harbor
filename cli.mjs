@@ -26,8 +26,6 @@ fs.mkdirSync(config.sourceDir, { recursive: true })
 const store = new AccountStore({
   file: config.accountFile || path.join(config.sourceDir, '.lxbridge-account.json'),
   logger,
-  fallbackUser: config.user,
-  fallbackPassword: config.password,
 })
 
 const [cmd, arg] = process.argv.slice(2)
@@ -67,10 +65,7 @@ switch (cmd) {
       process.exit(1)
     }
     // 直接改哈希，不需要旧密码（能进入服务器就视为有权限）
-    const { hashPassword } = await import('./src/bridge/account-store.mjs')
-    store.account = { ...store.account, hash: hashPassword(arg), updated: new Date().toISOString(), source: 'cli' }
-    store._rememberPassword(arg)
-    store.save()
+    store.setCredentials({ newPassword: arg })
     console.log(`已将 ${store.user} 的密码改为新密码。`)
     break
   }

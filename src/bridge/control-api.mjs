@@ -112,7 +112,7 @@ export function createControlHandler({ config, service, manager, logger }) {
         sendJson(res, 200, {
           ok: true,
           name: 'lx-harbor',
-          version: '1.0.3',
+          version: '1.0.4',
           user: config.user,
           scripts: manager.describeScripts().length,
           enabledSources: service.enabledSources,

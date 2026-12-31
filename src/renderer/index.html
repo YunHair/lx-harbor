@@ -16,7 +16,7 @@
         <div class="brand-text">
           <div class="brand-title">音源港湾</div>
           <div class="brand-sub">lx-harbor · Subsonic 桥接版</div>
-          <div class="brand-sub">PC 版 v1.0.3</div>
+          <div class="brand-sub">PC 版 v1.0.4</div>
         </div>
         <span class="job-chip" id="jobChip" hidden title="当前有任务在运行；此时再点采集/检测/灌入会被拒绝并记入日志"></span>
     </div>
@@ -34,7 +34,7 @@
       <div class="conn" id="connChip" title="推送服务端连接状态；未连接时音源库仍显示本地数据，不代表服务端现状"><span class="dot"></span><span id="connText">未连接</span></div>
       <button class="btn-link" id="themeBtn">切换主题</button>
       <button class="btn-link" id="btnLogoutTop" hidden>退出登录</button>
-      <a class="btn-link" id="harborDebugLink" href="/debug" target="_blank" rel="noopener noreferrer" title="Subsonic 桥接调试台：查看已装载脚本、试听、日志（使用 Subsonic 账号密码）">◎ Subsonic 桥接调试台</a>
+      <a class="btn-link" id="harborDebugLink" href="/debug" target="_blank" rel="noopener noreferrer" title="Subsonic 桥接调试台：查看已装载脚本、试听、日志（已登录工作台可直接打开；未登录用内置 Subsonic 账号密码）">◎ Subsonic 桥接调试台</a>
       <a class="btn-link gh-link" id="ghLink" href="https://github.com/YunHair/lx-harbor" target="_blank" rel="noopener noreferrer" title="音源港湾源码（GitHub）">⌨ GitHub · lx-harbor</a>
     </div>
   </aside>
@@ -583,16 +583,70 @@
     <!-- ===== 设置 ===== -->
     <section class="view" id="view-settings">
       <header class="view-head">
-        <div><h1>设置</h1><p class="sub">连接自建 LX MUSIC 服务、灌入与巡检规则、数据管理</p></div>
+        <div><h1>设置</h1><p class="sub">内置 Subsonic 桥接、灌入与巡检规则、数据管理</p></div>
         <div class="head-actions">
           <button class="btn primary" id="btnSaveCfg">保存</button>
           <button class="btn" id="btnTestConn">测试连接</button>
         </div>
       </header>
 
+      <!-- 内置 Subsonic 桥接（原 lx-subsonic-bridge，统一版专用；非统一版自动隐藏） -->
+      <div class="card" id="bridgeCard" hidden>
+        <h3 class="card-title">内置 Subsonic 桥接（TrackFerry 等客户端在线音源）<span class="data-block-sub" style="margin-left:8px">统一版</span></h3>
+        <p class="hint">这就是原 lx-subsonic-bridge 的全部能力，已并入本服务：音源灌入后直接经 <code>/rest</code> 对外提供 Subsonic / OpenSubsonic 接口，TrackFerry 等客户端填下面的服务器地址和账号即可。账号在这里设置（不再使用环境变量），改完立即生效，重启后保持。</p>
+        <div class="grid-form">
+          <label class="field"><span>服务器地址（客户端填这个）</span>
+            <span style="display:flex;gap:6px"><input class="input" id="bridgeServerUrl" readonly><button class="btn sm" id="btnBridgeCopyUrl" type="button">复制</button></span>
+          </label>
+          <label class="field"><span>Subsonic API 前缀</span>
+            <span style="display:flex;gap:6px"><input class="input" id="bridgeRestUrl" readonly><button class="btn sm" id="btnBridgeCopyRest" type="button">复制</button></span>
+          </label>
+          <label class="field"><span>用户名</span><input class="input" id="bridgeUser" placeholder="Subsonic 用户名" autocomplete="off"></label>
+          <label class="field"><span>新密码（留空则不修改，至少 6 位）</span>
+            <span class="pwd-wrap"><input class="input" id="bridgeNewPwd" type="password" placeholder="留空不修改" autocomplete="new-password"><button type="button" class="pwd-eye" id="bridgePwdEye" title="显示密码">👁</button></span>
+          </label>
+        </div>
+        <div class="row-form">
+          <button class="btn primary" id="btnBridgeSaveAccount">保存账号</button>
+          <span class="muted" id="bridgeAccountInfo"></span>
+        </div>
+        <p class="hint" id="bridgeDefaultWarn" hidden style="color:var(--warn)"><strong>仍在用默认密码 trackferry</strong>：建议改成强密码，保存后记得同步更新 TrackFerry 里已配置的音源账号密码。</p>
+
+        <div class="grid-form" style="margin-top:12px">
+          <label class="field"><span>最高音质（MAX_QUALITY）</span>
+            <select class="input" id="bridgeMaxQuality">
+              <option value="128k">128k</option>
+              <option value="320k">320k（默认）</option>
+              <option value="flac">flac 无损</option>
+              <option value="flac24bit">flac 24bit</option>
+            </select>
+          </label>
+          <label class="chk" style="align-self:end"><input type="checkbox" id="bridgeDebugEnabled"><span><strong>启用调试台 <code>/debug</code></strong>（关闭后该地址返回 404）</span></label>
+        </div>
+        <div class="row-form">
+          <button class="btn" id="btnBridgeSaveSettings">保存桥接设置</button>
+          <span class="muted" id="bridgeHealthInfo"></span>
+        </div>
+        <p class="hint">最高音质决定客户端请求无损（format=flac / raw）或超过 320k 时向音源脚本要到的上限；客户端明确请求 128k / 320k 时仍按其要求返回。改动立即生效。</p>
+
+        <h4 class="card-title" style="margin-top:14px">桥接页面与接口</h4>
+        <div class="row-form">
+          <button class="btn" id="btnBridgeHealth" type="button">刷新 /health 状态</button>
+          <button class="btn" id="btnBridgeEmbedDebug" type="button">内嵌显示调试台</button>
+          <button class="btn" id="btnBridgeOpenDebug" type="button">新窗口打开 /debug</button>
+          <a class="btn" id="linkBridgeHealth" href="/health" target="_blank" rel="noopener">查看 /health（JSON）</a>
+          <a class="btn" id="linkBridgeDebug" href="/debug" target="_blank" rel="noopener">打开 /debug</a>
+        </div>
+        <pre id="bridgeHealthBox" class="hint" style="margin:8px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;max-height:220px;overflow:auto;white-space:pre-wrap;font-family:ui-monospace,Consolas,monospace;font-size:12px">正在读取桥接状态…</pre>
+        <div id="bridgeDebugWrap" hidden style="margin-top:8px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#0b1215">
+          <iframe id="bridgeDebugFrame" title="lx-harbor 调试台" style="width:100%;height:78vh;border:0;display:block"></iframe>
+        </div>
+        <p class="hint" style="margin-top:6px">调试台（搜索测试、播放器、Subsonic API 控制台、运行日志、账号与安全）与 <code>/health</code> 健康检查就是原 lx-subsonic-bridge 的页面，已并入同一端口。登录过本工作台后，调试台可直接打开无需再输密码；也可以新窗口单独访问，或直接访问 <code>/rest</code> 给客户端使用。</p>
+      </div>
+
       <div class="card">
         <h3 class="card-title">服务平台账号</h3>
-        <p class="hint">可配置多个平台、多个账号（如自建 LX Server、Geelonn LX Server、Songloft 内 lxmusic 插件、MusicSync）。<b>同步 / 巡检 / 撤回 / 公共音源清理 / 已灌入列表只作用于「当前选中账号」；只有灌入可以多选</b>——在账号详情里勾「参与批量灌入」后，灌入会同时打进所有勾了的账号（同名音源会对比哪边可用平台更多，留多的那个）。灌入记录按平台分账号保存。点账号右侧「设为当前」即可切换。</p>
+        <p class="hint">可配置多个平台、多个账号（如自建 LX Server、Geelonn LX Server、Songloft 内 lxmusic 插件、MusicSync）。<b>同步 / 巡检 / 撤回 / 公共音源清理 / 已灌入列表只作用于「当前选中账号」；只有灌入可以多选</b>——在账号详情里勾「参与批量灌入」后，灌入会同时打进所有勾了的账号（同名音源会对比哪边可用平台更多，留多的那个）。灌入记录按平台分账号保存。点账号右侧「设为当前」即可切换。内置 Subsonic 桥接的对外账号与音质设置在上方卡片里修改。</p>
         <div id="platformList" class="acct-list"></div>
         <button class="btn" id="btnAddAccount">+ 添加账号</button>
         <div class="card account-form" id="accountForm" hidden>
@@ -890,7 +944,7 @@
 <div class="toast" id="toast" hidden></div>
 <script src="sorters.js?v=30"></script>
 <script src="sourceLabel.js?v=1"></script>
-<script src="web-bridge.js?v=61"></script>
-<script src="app.js?v=104"></script>
+<script src="web-bridge.js?v=62"></script>
+<script src="app.js?v=105"></script>
 </body>
 </html>

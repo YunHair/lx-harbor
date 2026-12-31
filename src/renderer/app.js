@@ -651,6 +651,7 @@ async function loadConfig() {
   renderInstalledAccountInfo()
   testConn()
   refreshProxyHealth()
+  loadBridgeCard()
 }
 
 // v1.10.8：设置页与「采集源」页共用同一保存逻辑（按 ID 全局收集，两页输入框都在 DOM 里）
@@ -730,6 +731,133 @@ $('btnSaveCfg').addEventListener('click', saveAllCfg)
 $('btnSaveCfg2').addEventListener('click', saveAllCfg)
 
 $('btnTestConn').addEventListener('click', () => testConn(true))
+
+// ---------------- 内置 Subsonic 桥接（统一版设置页卡片，1.0.4） ----------------
+// 原 lx-subsonic-bridge 已并入本服务：账号/密码/最高音质/调试台开关都在这里设置，
+// /debug 与 /health 两个桥接页面也直接内嵌/跳转。数据来自 /api/bridge/info，
+// 非统一版（桌面版或单独运行猎手内核）该接口返回 embedded:false，本卡片保持隐藏。
+function bridgeFmtUptime(sec) {
+  const s = Math.max(0, Number(sec) || 0)
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60)
+  return d ? `${d} 天 ${h} 小时` : (h ? `${h} 小时 ${m} 分` : `${m} 分 ${s % 60} 秒`)
+}
+function bridgeAccountSourceLabel(src) {
+  return ({ default: '首次启动默认创建', ui: '工作台设置', cli: '命令行', reset: '重置码', env: '旧版环境变量' })[src] || src || '—'
+}
+async function refreshBridgeHealth() {
+  const box = $('bridgeHealthBox')
+  if (!box) return
+  try {
+    const r = await fetch('/health')
+    const j = await r.json()
+    box.textContent = JSON.stringify(j, null, 2)
+  } catch (e) {
+    box.textContent = '无法读取 /health：' + String((e && e.message) || e)
+  }
+}
+async function loadBridgeCard() {
+  const card = $('bridgeCard')
+  if (!card) return
+  const api = window.api
+  if (!api || typeof api.bridgeInfo !== 'function') { card.hidden = true; return }
+  let r = null
+  try { r = await api.bridgeInfo() } catch (e) { r = null }
+  const d = r && r.ok ? r.data : null
+  if (!d || d.embedded === false) { card.hidden = true; return }
+  card.hidden = false
+  state.bridgeInfo = d
+  const origin = String(location.origin || '').replace(/\/+$/, '')
+  const ep = d.endpoints || {}
+  $('bridgeServerUrl').value = origin
+  $('bridgeRestUrl').value = origin + (ep.rest || '/rest')
+  $('bridgeUser').value = d.account && d.account.user ? d.account.user : ''
+  $('bridgeNewPwd').value = ''
+  const q = d.settings && ['128k', '320k', 'flac', 'flac24bit'].includes(d.settings.maxQuality) ? d.settings.maxQuality : '320k'
+  $('bridgeMaxQuality').value = q
+  const debugOn = !!(d.settings && d.settings.debugUi !== false)
+  $('bridgeDebugEnabled').checked = debugOn
+  if (!debugOn) {
+    const wrap = $('bridgeDebugWrap')
+    if (wrap) wrap.hidden = true
+    const b = $('btnBridgeEmbedDebug')
+    if (b) b.textContent = '内嵌显示调试台'
+  }
+  const acct = d.account || {}
+  $('bridgeDefaultWarn').hidden = !acct.defaultPassword
+  $('bridgeAccountInfo').textContent =
+    `当前账号：${acct.user || '—'}（来源：${bridgeAccountSourceLabel(acct.source)}${acct.defaultPassword ? '，仍为默认密码' : ''}${acct.updated ? ' · 更新于 ' + new Date(acct.updated).toLocaleString() : ''}）`
+  const h = d.health || {}
+  $('bridgeHealthInfo').textContent = h.ok
+    ? `运行中 ${bridgeFmtUptime(h.uptime_s)} · 已加载 ${h.scripts == null ? 0 : h.scripts} 个脚本 · 可用平台：${(h.enabledSources || []).join(' / ') || '无'}`
+    : '桥接状态未知'
+  refreshBridgeHealth()
+}
+;(function initBridgeCard() {
+  const card = $('bridgeCard')
+  if (!card) return
+  const api = window.api
+  const copyText = async (text, label) => {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(text)
+      else {
+        const ta = document.createElement('textarea')
+        ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove()
+      }
+      toast(label + '已复制', 'ok')
+    } catch (e) { toast('复制失败，请手动选择复制', 'err') }
+  }
+  $('btnBridgeCopyUrl').addEventListener('click', () => copyText($('bridgeServerUrl').value, '服务器地址'))
+  $('btnBridgeCopyRest').addEventListener('click', () => copyText($('bridgeRestUrl').value, 'API 前缀'))
+  const eye = $('bridgePwdEye'), pwd = $('bridgeNewPwd')
+  if (eye && pwd) eye.addEventListener('click', (ev) => {
+    ev.preventDefault()
+    pwd.type = pwd.type === 'password' ? 'text' : 'password'
+  })
+  $('btnBridgeSaveAccount').addEventListener('click', async () => {
+    const user = $('bridgeUser').value.trim()
+    const newPassword = $('bridgeNewPwd').value
+    if (!user && !newPassword) return toast('请填写用户名或新密码', 'warn')
+    if (newPassword && newPassword.length < 6) return toast('新密码至少 6 位', 'warn')
+    if (!api || typeof api.bridgeSetAccount !== 'function') return toast('当前版本不支持在此修改', 'err')
+    const r = await api.bridgeSetAccount(user, newPassword)
+    if (!r || !r.ok) return toast('保存失败：' + ((r && r.error) || '未知错误'), 'err')
+    await loadBridgeCard()
+    toast(`内置 Subsonic 账号已保存（用户名 ${(r.data && r.data.account && r.data.account.user) || user}${newPassword ? '，密码已更新' : ''}），请同步更新 TrackFerry 里的账号密码`, 'ok')
+  })
+  $('btnBridgeSaveSettings').addEventListener('click', async () => {
+    if (!api || typeof api.bridgeSetSettings !== 'function') return toast('当前版本不支持在此修改', 'err')
+    const r = await api.bridgeSetSettings({
+      maxQuality: $('bridgeMaxQuality').value,
+      debugUi: $('bridgeDebugEnabled').checked
+    })
+    if (!r || !r.ok) return toast('保存失败：' + ((r && r.error) || '未知错误'), 'err')
+    await loadBridgeCard()
+    toast('桥接设置已保存并立即生效（最高音质 ' + $('bridgeMaxQuality').value + '，调试台' + ($('bridgeDebugEnabled').checked ? '开启' : '关闭') + '）', 'ok')
+  })
+  $('btnBridgeHealth').addEventListener('click', async () => {
+    await loadBridgeCard()
+    toast('已刷新桥接状态', 'ok')
+  })
+  $('btnBridgeEmbedDebug').addEventListener('click', () => {
+    if (!$('bridgeDebugEnabled').checked) return toast('调试台当前已关闭，请先勾选「启用调试台」并保存桥接设置', 'warn')
+    const wrap = $('bridgeDebugWrap'), frame = $('bridgeDebugFrame'), btn = $('btnBridgeEmbedDebug')
+    if (wrap.hidden) {
+      if (!frame.dataset.loaded) { frame.src = '/debug'; frame.dataset.loaded = '1' }
+      wrap.hidden = false
+      btn.textContent = '收起调试台'
+    } else {
+      wrap.hidden = true
+      btn.textContent = '内嵌显示调试台'
+    }
+  })
+  $('btnBridgeOpenDebug').addEventListener('click', () => {
+    if (!$('bridgeDebugEnabled').checked) return toast('调试台当前已关闭，请先勾选「启用调试台」并保存桥接设置', 'warn')
+    window.open('/debug', '_blank', 'noopener')
+  })
+  $('linkBridgeDebug').addEventListener('click', (ev) => {
+    if (!$('bridgeDebugEnabled').checked) { ev.preventDefault(); toast('调试台当前已关闭，请先勾选「启用调试台」并保存桥接设置', 'warn') }
+  })
+})()
 
 // ---------------- 仓库清单管理（v1.9.12：内置/附加/发现三类全部可禁用/删除） ----------------
 // 渲染端无法 require crawler，这里做一个等价的轻量规范化（owner/repo 小写、去协议/路径/.git）。
@@ -1917,7 +2045,7 @@ function updateAccHint(type) {
     u.placeholder = '内置桥接自动认证；外部桥接填 Subsonic 用户名'
     lg.placeholder = 'Subsonic 不需要，留空即可'
     el.innerHTML = '<b>Subsonic 桥接</b>：灌入后音源直接进入本服务的 Subsonic 兼容接口（<code>/rest</code>），TrackFerry 等客户端填服务地址 + 用户名密码即可当在线音源使用。'
-      + '<br>「内置 Subsonic 桥接」账号由统一服务首次启动自动创建，走同机回环令牌，<b>无需填写密码</b>；如果要接入另一个 lx-harbor / lx-subsonic-bridge 实例，填它的服务地址（如 <code>http://192.168.1.10:7970</code>）和该实例的 Subsonic 用户名、密码即可。'
+      + '<br>「内置 Subsonic 桥接」账号由统一服务自动维护，走同机回环令牌，<b>无需填写密码</b>；它的对外账号、密码、最高音质与调试台都在上方「内置 Subsonic 桥接」卡片里设置。如果要接入另一个 lx-harbor / lx-subsonic-bridge 实例，填它的服务地址（如 <code>http://192.168.1.10:7970</code>）和该实例的 Subsonic 用户名、密码即可。'
   } else {
     u.placeholder = '填写该平台的登录账号'
     lg.placeholder = '该平台不需要，留空即可'

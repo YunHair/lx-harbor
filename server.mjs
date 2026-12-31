@@ -28,6 +28,7 @@ import { createDebugHandler } from './src/bridge/debug-ui.mjs'
 import { createControlHandler } from './src/bridge/control-api.mjs'
 import { AccountStore } from './src/bridge/account-store.mjs'
 import { createSourceManager } from './src/bridge/source-manager.mjs'
+import { createBridgeAdmin } from './src/bridge/admin.mjs'
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url))
 const require = createRequire(import.meta.url)
@@ -118,19 +119,31 @@ async function main() {
     await runtime.loadFiles(files)
   }
 
+  // 内置 Subsonic 账号：首次启动生成默认账号，之后以数据目录里的账号文件为准；
+  // 修改入口是 Web 工作台「设置 → 内置 Subsonic 桥接」（不再读取环境变量）。
   const accountStore = new AccountStore({
     file: config.accountFile || path.join(SOURCE_DIR, '.lxbridge-account.json'),
     logger,
-    fallbackUser: config.user,
-    fallbackPassword: config.password,
   })
   config.account = accountStore
   config.user = accountStore.user
-  config.passwordIsDefault = accountStore.account.source === 'env' && config.password === 'trackferry'
+  config.passwordIsDefault = accountStore.isDefaultPassword()
 
   const service = new BridgeService({ runtime, config, logger })
   const manager = createSourceManager({ config, service, logger })
   manager.applyPersistedState()
+
+  // 桥接管理接口（账号 / 最高音质 / 调试台开关）：挂到全局供同进程的猎手 Web 工作台调用
+  const bridgeAdmin = createBridgeAdmin({
+    config,
+    accountStore,
+    service,
+    runtime,
+    logger,
+    startedAt,
+    sourceDir: SOURCE_DIR,
+  })
+  globalThis.__LXHARBOR_BRIDGE_ADMIN__ = bridgeAdmin
 
   // 4) 启动进程内猎手内核（随机回环端口）
   const hunterWeb = require('./src/server/web.js')
@@ -143,7 +156,15 @@ async function main() {
   logger.info(`猎手内核已就绪（内部回环端口 ${hunterPort}）`)
 
   const bridgeHandler = createBridgeHandler({ service, config, logger, startedAt })
-  const debugHandler = config.debugUi ? createDebugHandler({ config, service, logger, startedAt, manager }) : null
+  const debugHandler = createDebugHandler({
+    config,
+    service,
+    logger,
+    startedAt,
+    manager,
+    // 已登录 Web 工作台的管理员会话可直接打开 /debug（同一个浏览器里从设置页内嵌/新窗口进入无需再输 Basic 密码）
+    sessionAuth: typeof hunterWeb.isAuthed === 'function' ? hunterWeb.isAuthed : null,
+  })
   const controlHandler = createControlHandler({ config, service, logger, manager })
 
   function bridgeFallback(req, res) {
@@ -223,10 +244,10 @@ async function main() {
     const handle = async () => {
       // 控制接口（给猎手灌入用）
       if (pathname.startsWith('/_lxharbor/')) return controlHandler(req, res, pathname)
-      // 调试台
+      // 调试台（开关在 Web 工作台「设置 → 内置 Subsonic 桥接」里可随时切换）
       if (pathname === '/debug' || pathname.startsWith('/debug/')) {
-        if (debugHandler) return debugHandler(req, res)
-        return sendJson(res, 404, { ok: false, error: 'debug_disabled', message: '调试台已关闭（DEBUG_UI=0）' })
+        if (config.debugUi) return debugHandler(req, res)
+        return sendJson(res, 404, { ok: false, error: 'debug_disabled', message: '调试台已关闭（可在 Web 工作台 设置 → 内置 Subsonic 桥接 中开启）' })
       }
       // 统一健康检查
       if (pathname === '/health') return bridgeHandler(req, res)
@@ -273,8 +294,9 @@ async function main() {
   logger.info(`Web 工作台（采集 → 沙箱检测 → 灌入）：http://<本机IP>:${PUBLIC_PORT}/`)
   logger.info(`Subsonic 服务器地址（TrackFerry 等客户端填这个）：http://<本机IP>:${PUBLIC_PORT}  （API 前缀 /rest，用户名 ${config.user}）`)
   if (config.debugUi) logger.info(`桥接调试台：http://<本机IP>:${PUBLIC_PORT}/debug （Subsonic 同一组账号密码）`)
+  logger.info(`内置 Subsonic 账号：${config.user}（可在 Web 工作台「设置 → 内置 Subsonic 桥接」修改账号、密码、音质与调试台）`)
   logger.info(`数据目录：${DATA_DIR}；音源目录：${SOURCE_DIR}`)
-  if (config.passwordIsDefault) logger.warn('当前 Subsonic 默认密码为 trackferry，请通过 SUBSONIC_PASSWORD 或调试台修改')
+  if (config.passwordIsDefault) logger.warn('当前内置 Subsonic 账号仍在使用默认密码，请登录 Web 工作台「设置 → 内置 Subsonic 桥接」修改')
 
   const shutdown = (signal) => {
     logger.info(`收到 ${signal}，正在关闭…`)

@@ -63,8 +63,11 @@ async function readJsonBody(req, maxBytes = MAX_BODY_BYTES) {
   }
 }
 
-export function createDebugHandler({ config, service, logger, startedAt, manager }) {
+export function createDebugHandler({ config, service, logger, startedAt, manager, sessionAuth }) {
   const sources = manager || createSourceManager({ config, service, logger })
+  // 统一版：同一浏览器已登录 Web 工作台时，可直接进入调试台（设置页内嵌 / 新窗口）；
+  // 未登录时仍按原逻辑要求 Subsonic 账号的 HTTP Basic 认证。
+  const isAllowed = (req) => checkBasicAuth(req, config) || (typeof sessionAuth === 'function' && sessionAuth(req))
 
   async function addSource(req, res) {
     try {
@@ -120,13 +123,13 @@ export function createDebugHandler({ config, service, logger, startedAt, manager
       }
     }
 
-    if (!checkBasicAuth(req, config)) {
+    if (!isAllowed(req)) {
       res.writeHead(401, {
         'WWW-Authenticate': 'Basic realm="lx-harbor debug", charset="UTF-8"',
         'Content-Type': 'text/plain; charset=utf-8',
         'Cache-Control': 'no-store',
       })
-      res.end('需要登录：使用 SUBSONIC_USER / SUBSONIC_PASSWORD')
+      res.end('需要登录：使用内置 Subsonic 账号（在 Web 工作台「设置 → 内置 Subsonic 桥接」里查看/修改）')
       return
     }
 
@@ -139,7 +142,7 @@ export function createDebugHandler({ config, service, logger, startedAt, manager
         'X-Content-Type-Options': 'nosniff',
         'Referrer-Policy': 'no-referrer',
         'Content-Security-Policy':
-          "default-src 'self'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+          "default-src 'self'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'",
       })
       res.end(req.method === 'HEAD' ? undefined : body)
       return
@@ -152,7 +155,7 @@ export function createDebugHandler({ config, service, logger, startedAt, manager
       return sendJson(res, 200, {
         ok: true,
         name: 'lx-harbor',
-        version: '1.0.3',
+        version: '1.0.4',
         uptime_s: Math.round((Date.now() - startedAt) / 1000),
         endpoint: '/rest',
         user: config.user,

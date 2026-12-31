@@ -262,7 +262,7 @@
     <div class="brand">
       <span class="dot"></span>
       <h1>LX → Subsonic 调试台</h1>
-      <span class="pill" id="version">v1.0.3</span>
+      <span class="pill" id="version">v1.0.4</span>
     </div>
     <div class="top-actions">
       <span class="pill" id="conn-state">连接中…</span>
@@ -604,7 +604,7 @@
       const scripts = $('#scripts')
       scripts.replaceChildren()
       if (s.settings.defaultPassword) {
-        scripts.append(el('div', { class: 'script-row' }, el('span', { class: 'pill warn', text: '安全提示' }), el('span', { class: 'muted', text: '当前仍在使用默认密码，请通过 SUBSONIC_PASSWORD 修改' })))
+        scripts.append(el('div', { class: 'script-row' }, el('span', { class: 'pill warn', text: '安全提示' }), el('span', { class: 'muted', text: '当前仍在使用默认密码，请到 Web 工作台「设置 → 内置 Subsonic 桥接」修改' })))
       }
       if (!s.scripts.length) {
         scripts.append(el('div', { class: 'script-row' }, el('span', { class: 'muted', text: '未加载任何落雪音源脚本' })))

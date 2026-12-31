@@ -13,9 +13,11 @@ export function loadConfig(env = process.env) {
     root: ROOT,
     host: env.HOST || '0.0.0.0',
     port: num(env.PORT, 7970),
-    user: env.SUBSONIC_USER || 'trackferry',
-    password: env.SUBSONIC_PASSWORD || 'trackferry',
-    passwordIsDefault: !env.SUBSONIC_PASSWORD,
+    // 内置 Subsonic 账号由 AccountStore 管理，在 Web 工作台「设置 → 内置 Subsonic 桥接」配置；
+    // 这里的 user/password 仅作为运行时镜像（server.mjs 启动后会同步为账号存储的值）。
+    user: 'trackferry',
+    password: 'trackferry',
+    passwordIsDefault: true,
     sourceFile: env.LX_SOURCE_FILE || '',
     sourceDir: env.LX_SOURCE_DIR || path.join(ROOT, 'sources'),
     enabledSources: (env.ENABLED_SOURCES || '')

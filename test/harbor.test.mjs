@@ -16,6 +16,7 @@ import path from 'node:path'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
+import { AccountStore } from '../src/bridge/account-store.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(import.meta.url)
@@ -31,6 +32,8 @@ const md5 = (s) => createHash('md5').update(s).digest('hex')
 const basic = 'Basic ' + Buffer.from(`${USER}:${PASSWORD}`).toString('base64')
 const acct = { url: BASE, username: USER, password: PASSWORD, timeoutMs: 8000, enableAfterImport: true }
 const OUTPUT_DIR = path.join(DATA_DIR, 'hunter-out') // 覆盖输出目录，避免污染项目目录
+// 账号不再来自环境变量：启动前写好账号文件（等价于界面里设置过账号）
+new AccountStore({ file: path.join(SOURCE_DIR, '.lxbridge-account.json') }).setCredentials({ user: USER, newPassword: PASSWORD })
 let child = null
 let logs = ''
 let cookie = ''
@@ -66,8 +69,6 @@ function startServer() {
       PUBLIC_HOST: '127.0.0.1',
       DATA_DIR,
       LX_SOURCE_DIR: SOURCE_DIR,
-      SUBSONIC_USER: USER,
-      SUBSONIC_PASSWORD: PASSWORD,
       BRIDGE_MOCK_SEARCH: '1',
       LOG_LEVEL: 'info',
       LX_SOURCE_FILE: '',
@@ -190,6 +191,20 @@ try {
   assert.match(st.json.data.msg, /已连接 Subsonic 桥接/)
   console.log('✓ 内置账号免密测试连接成功：' + st.json.data.msg)
 
+  // 设置页「内置 Subsonic 桥接」接口：信息 / 工作台会话直接进调试台
+  const bi = await jsonReq('/api/bridge/info')
+  assert.equal(bi.json.ok, true, JSON.stringify(bi.json))
+  assert.equal(bi.json.data.embedded, true)
+  assert.equal(bi.json.data.account.user, USER)
+  assert.equal(bi.json.data.account.defaultPassword, false)
+  assert.equal(bi.json.data.endpoints.rest, '/rest')
+  assert.equal(bi.json.data.endpoints.debug, '/debug')
+  const dbgCookie = await fetch(`${BASE}/debug`, { headers: { Cookie: cookie } })
+  assert.equal(dbgCookie.status, 200)
+  const dbgApiCookie = await fetch(`${BASE}/debug/api/account`, { headers: { Cookie: cookie } })
+  assert.equal(dbgApiCookie.status, 200)
+  console.log('✓ /api/bridge/info 可读；工作台登录会话可直接打开 /debug 页面与接口')
+
   // 调试台与 Subsonic 鉴权
   const noAuth = await fetch(`${BASE}/_lxharbor/v1/ping`)
   assert.equal(noAuth.status, 401)
@@ -278,6 +293,42 @@ try {
   assert.match(html, /音源港湾/)
   assert.match(html, /btnAutoPipeline/)
   console.log('✓ 根路径返回统一版工作台页面（含「一键全流程」入口）')
+
+  // 设置页修改内置 Subsonic 账号 / 音质 / 调试台开关（工作台管理员接口，即时生效）
+  const badAcc = await jsonReq('/api/bridge/account', { method: 'POST', body: { user: 'bad name!', newPassword: '' } })
+  assert.equal(badAcc.json.ok, false)
+  const changed = await jsonReq('/api/bridge/account', { method: 'POST', body: { user: 'harbor2', newPassword: 'newpass-456' } })
+  assert.equal(changed.json.ok, true, JSON.stringify(changed.json))
+  assert.equal(changed.json.data.account.user, 'harbor2')
+  assert.equal(changed.json.data.account.source, 'ui')
+  assert.equal(changed.json.data.account.defaultPassword, false)
+  // 旧账号凭据立即失效（error 40），新账号可 ping
+  const oldPing = await subsonic('ping')
+  assert.equal(oldPing.body.status, 'failed')
+  assert.equal(oldPing.body.error.code, 40)
+  const saltN = 'abcdef0123456789'
+  const uN = new URL('/rest/ping.view', BASE)
+  uN.searchParams.set('u', 'harbor2')
+  uN.searchParams.set('t', md5('newpass-456' + saltN))
+  uN.searchParams.set('s', saltN)
+  uN.searchParams.set('v', '1.16.1')
+  uN.searchParams.set('c', 'HarborTest')
+  uN.searchParams.set('f', 'json')
+  const newPing = await (await fetch(uN)).json()
+  assert.equal(newPing['subsonic-response'].status, 'ok')
+
+  const badSet = await jsonReq('/api/bridge/settings', { method: 'POST', body: { maxQuality: '999k' } })
+  assert.equal(badSet.json.ok, false)
+  const setS = await jsonReq('/api/bridge/settings', { method: 'POST', body: { maxQuality: 'flac', debugUi: true } })
+  assert.equal(setS.json.ok, true, JSON.stringify(setS.json))
+  assert.equal(setS.json.data.settings.maxQuality, 'flac')
+  const dbgSess = await fetch(`${BASE}/debug/api/session`, { headers: { Cookie: cookie } }).then((r) => r.json())
+  assert.equal(dbgSess.settings.maxQuality, 'flac')
+  const offDebug = await jsonReq('/api/bridge/settings', { method: 'POST', body: { debugUi: false } })
+  assert.equal(offDebug.json.ok, true)
+  assert.equal((await fetch(`${BASE}/debug`)).status, 404)
+  assert.equal((await jsonReq('/api/bridge/settings', { method: 'POST', body: { debugUi: true } })).json.ok, true)
+  console.log('✓ 工作台可修改内置 Subsonic 账号（旧凭据立即失效）、最高音质与调试台开关')
 
   console.log('\nHARBOR INTEGRATION TESTS PASSED')
 } catch (err) {

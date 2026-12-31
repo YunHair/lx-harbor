@@ -367,6 +367,29 @@ route('GET', '/api/harbor/info', guard(() => ({
   dataDir: DATA_DIR
 })))
 
+// 统一版：内置 Subsonic 桥接的状态与设置（账号、音质、调试台开关、页面入口）
+// server.mjs 在加载本模块前把 bridgeAdmin 挂到 globalThis.__LXHARBOR_BRIDGE_ADMIN__；
+// 单独运行猎手内核时没有它，返回 embedded:false 让前端隐藏这张卡片。
+function bridgeAdmin() {
+  return globalThis.__LXHARBOR_BRIDGE_ADMIN__ || null
+}
+route('GET', '/api/bridge/info', guard(() => {
+  const admin = bridgeAdmin()
+  return admin ? admin.info() : { embedded: false }
+}))
+route('POST', '/api/bridge/account', guard((req, res, ctx) => {
+  assertAdmin(req, '修改内置 Subsonic 账号')
+  const admin = bridgeAdmin()
+  if (!admin) throw new Error('当前没有运行内置 Subsonic 桥接（非统一版模式）')
+  return admin.updateAccount(ctx.body || {})
+}))
+route('POST', '/api/bridge/settings', guard((req, res, ctx) => {
+  assertAdmin(req, '修改内置 Subsonic 桥接设置')
+  const admin = bridgeAdmin()
+  if (!admin) throw new Error('当前没有运行内置 Subsonic 桥接（非统一版模式）')
+  return admin.updateSettings(ctx.body || {})
+}))
+
 // 统一版：一键全流程（增量爬取 → 沙箱真实检测 → 批量灌入可用音源）
 // 与定时任务 runAutoPipeline 完全同一套逻辑，手动点击走这里，不另起一套规则。
 route('POST', '/api/auto-pipeline', guard(async (req) => {
@@ -1566,5 +1589,6 @@ server.listen(PORT, process.env.BIND_HOST || '0.0.0.0', () => {
   function awaitIgnore(p, onError) { try { p.catch(onError || (() => {})) } catch (e) { if (onError) onError(e) } }
 })
 
-// 统一入口（server.mjs）在进程内引用本模块，用于等待随机回环端口就绪与优雅关闭
-module.exports = { server }
+// 统一入口（server.mjs）在进程内引用本模块，用于等待随机回环端口就绪与优雅关闭；
+// isAuthed 供桥接调试台复用工作台登录会话（同一个浏览器已登录工作台即可打开 /debug）。
+module.exports = { server, isAuthed: (req) => !!currentUser(req) }
