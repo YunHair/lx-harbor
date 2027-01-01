@@ -46,14 +46,14 @@ ok(subjs.includes('内置在线音源走内部令牌自动认证，无需用户�
 // ④ 版本与缓存戳
 const pkg = require(path.join(ROOT, 'package.json'))
 const html = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'index.html'), 'utf8')
-ok(pkg.version === '1.1.0', 'package.json 版本为 1.0.9')
-ok(html.includes('PC 版 v1.1.0'), '页面品牌版本显示 1.0.9')
-ok(html.includes('app.js?v=113') && html.includes('web-bridge.js?v=68') && html.includes('styles.css?v=27'),
-  '缓存戳已提升到 v113 / v68 / v27')
+ok(pkg.version === '1.1.1', 'package.json 版本为 1.0.9')
+ok(html.includes('PC 版 v1.1.1'), '页面品牌版本显示 1.0.9')
+ok(html.includes('app.js?v=114') && html.includes('web-bridge.js?v=69') && html.includes('styles.css?v=28'),
+  '缓存戳已提升到 v114 / v69 / v28')
 for (const [f, needle, label] of [
-  ['src/bridge/control-api.mjs', "version: '1.1.0'", 'control-api 版本为 1.0.9'],
-  ['src/bridge/debug-ui.mjs', "version: '1.1.0'", 'debug-ui 版本为 1.0.9'],
-  ['src/bridge/subsonic-api.mjs', "SERVER_VERSION = '1.1.0'", 'subsonic-api 版本为 1.0.9'],
+  ['src/bridge/control-api.mjs', "version: '1.1.1'", 'control-api 版本为 1.0.9'],
+  ['src/bridge/debug-ui.mjs', "version: '1.1.1'", 'debug-ui 版本为 1.0.9'],
+  ['src/bridge/subsonic-api.mjs', "SERVER_VERSION = '1.1.1'", 'subsonic-api 版本为 1.0.9'],
 ]) {
   ok(fs.readFileSync(path.join(ROOT, ...f.split('/')), 'utf8').includes(needle), label)
 }

@@ -31,31 +31,30 @@ ok(/每 \$\{patrolDays\} 天 \$\{patrolTime\}/.test(webSrc), '巡检到期日志
 ok(/每 \$\{crawlDays\} 天 \$\{crawlTime\}/.test(webSrc), '爬取到期日志显示「每 N 天 HH:MM」')
 ok(/crawlIntervalHours/.test(webSrc), '未设开始时间仍回落「小时间隔」旧判据（兼容契约）')
 
-// ④ UI
+// ④ UI（1.1.1 起「相隔几天」输入框升级为 cron 构建器；此处断言回落路径与新 UI 共存）
 const html = read('src', 'renderer', 'index.html')
-ok(html.includes('id="cfgCrawlDays"') && html.includes('id="cfgCrawlTime"'), '定时爬取卡片有「相隔几天 + 开始时间」')
-ok(html.includes('id="cfgPatrolDays"') && html.includes('id="cfgPatrolTime"'), '巡检卡片有「相隔几天 + 巡检开始时间」')
+ok(!html.includes('id="cfgCrawlDays"') && !html.includes('id="cfgPatrolDays"'), '旧的「相隔几天」输入框已被 cron 构建器替换')
+ok(html.includes('id="cfgCrawlTime"') && html.includes('id="cfgPatrolTime"'), '开始时间 time 控件保留（每天/每周/每月共用）')
 ok(!html.includes('id="cfgCrawlHours"') && !html.includes('id="cfgPatrolHours"'), '旧的小时间隔输入框已移除')
 ok(html.includes('type="time" value="02:00"'), '开始时间用 time 控件且默认 02:00')
 const appjs = read('src', 'renderer', 'app.js')
-ok(appjs.includes("c.crawlScheduleTime || '02:00'") && appjs.includes("c.patrolScheduleTime || '02:00'"), '自动化总览显示「每 N 天 HH:MM」')
-ok(appjs.includes('crawlIntervalHours: Math.max(1, Math.min(720, parseInt($(\'cfgCrawlDays\').value, 10) || 1) * 24)'), '保存时把 crawlIntervalHours 同步为天数×24（兼容桌面版旧路径）')
-ok(appjs.includes('patrolIntervalHours: Math.max(1, Math.min(720, parseInt($(\'cfgPatrolDays\').value, 10) || 1) * 24)'), '保存时把 patrolIntervalHours 同步为天数×24')
+ok(appjs.includes('cronDescOf(c.crawlCron') && appjs.includes('cronDescOf(c.patrolCron'), '自动化总览用 cron 人话描述')
+ok(appjs.includes("cronPatchFromUI('Crawl')") && appjs.includes("cronPatchFromUI('Patrol')"), '保存走 cron 构建器补丁（含旧字段同步）')
 
 // ⑤ 版本与缓存戳
 const pkg = require(path.join(ROOT, 'package.json'))
-ok(pkg.version === '1.1.0', 'package.json 版本为 1.1.0')
-ok(html.includes('PC 版 v1.1.0'), '页面品牌版本显示 1.1.0')
-ok(html.includes('app.js?v=113') && html.includes('web-bridge.js?v=68') && html.includes('styles.css?v=27'), '缓存戳已提升到 v113 / v68 / v27')
+ok(pkg.version === '1.1.1', 'package.json 版本为 1.1.1')
+ok(html.includes('PC 版 v1.1.1'), '页面品牌版本显示 1.1.1')
+ok(html.includes('app.js?v=114') && html.includes('web-bridge.js?v=69') && html.includes('styles.css?v=28') && html.includes('cron-lite.js?v=1'), '缓存戳已提升到 v114 / v69 / v28（新增 cron-lite v1）')
 for (const [f, needle, label] of [
-  ['src/bridge/control-api.mjs', "version: '1.1.0'", 'control-api 版本为 1.1.0'],
-  ['src/bridge/debug-ui.mjs', "version: '1.1.0'", 'debug-ui 版本为 1.1.0'],
-  ['src/bridge/subsonic-api.mjs', "SERVER_VERSION = '1.1.0'", 'subsonic-api 版本为 1.1.0'],
+  ['src/bridge/control-api.mjs', "version: '1.1.1'", 'control-api 版本为 1.1.1'],
+  ['src/bridge/debug-ui.mjs', "version: '1.1.1'", 'debug-ui 版本为 1.1.1'],
+  ['src/bridge/subsonic-api.mjs', "SERVER_VERSION = '1.1.1'", 'subsonic-api 版本为 1.1.1'],
 ]) {
   ok(read(...f.split('/')).includes(needle), label)
 }
 const readme = read('README.md')
-ok(/1\.1\.0/.test(readme) && /GHCR 标签：`latest`、`1\.1\.0`/.test(readme), 'README 版本与 GHCR 标签更新到 1.1.0')
-ok(/相隔 N 天 \+ 指定开始时间/.test(readme), 'README 说明定时任务支持相隔天数与开始时间')
+ok(/1\.1\.1/.test(readme) && /GHCR 标签：`latest`、`1\.1\.1`/.test(readme), 'README 版本与 GHCR 标签更新到 1.1.1')
+ok(/cron/.test(readme), 'README 说明定时任务支持 cron 调度')
 
 console.log(`\nintegration-110: ${passed} assertions passed`)

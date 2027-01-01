@@ -77,9 +77,10 @@ function mkHunter(store) {
 
 async function main() {
   {
+    // crawlScheduleTime: '' + crawlCron: '' = 走旧的「小时间隔」节奏
+    // （1.1.1 起默认 crawlCron '0 2 * * *'，这里显式关掉以验证回落）
     const s = mkStore()
-    // crawlScheduleTime: '' = 走旧的「小时间隔」节奏（1.1.0 起默认 02:00，这里显式关掉以验证回落）
-    s.saveConfig({ crawlIntervalHours: 24, crawlScheduleTime: '' })
+    s.saveConfig({ crawlIntervalHours: 24, crawlScheduleTime: '', crawlCron: '' })
     s.db.lastCrawl = Date.now() - 3600 * 1000
     const h = mkHunter(s)
     await h._finishCrawlSchedule(null)
@@ -90,8 +91,9 @@ async function main() {
 
   {
     // 1.1.0：设了开始时间（默认 02:00）→ crawlNextAt 按「上次执行日锚点 + 相隔天数的 02:00」推进
+    // 1.1.1：crawlCron 显式关掉（默认走 cron，回落路径在此单独验证）
     const s = mkStore()
-    s.saveConfig({ crawlIntervalHours: 24, crawlIntervalDays: 2, crawlScheduleTime: '02:00' })
+    s.saveConfig({ crawlIntervalHours: 24, crawlIntervalDays: 2, crawlScheduleTime: '02:00', crawlCron: '' })
     const last = Date.now() - 3600 * 1000   // 上次成功是 1 小时前
     s.db.lastCrawl = last
     const h = mkHunter(s)
@@ -101,6 +103,28 @@ async function main() {
     while (anchor.getTime() <= last) anchor.setTime(anchor.getTime() + 2 * 86400000)
     assert.strictEqual(s.db.crawlNextAt, anchor.getTime())
     ok('成功收尾：设了开始时间 → crawlNextAt = 锚点 + 相隔天数的 02:00')
+  }
+
+  {
+    // 1.1.1：默认 crawlCron '0 2 * * *' → crawlNextAt 按「下一个 cron 触发点」推进（纯日历）
+    const s = mkStore()
+    s.saveConfig({ crawlIntervalHours: 24 })  // crawlCron 用默认值 '0 2 * * *'
+    const last = Date.now() - 3600 * 1000
+    s.db.lastCrawl = last
+    const h = mkHunter(s)
+    await h._finishCrawlSchedule(null)
+    // 与 crawlSchedule.cron.nextCronAt 相同语义：lastCrawl 之后的下一个每天 02:00
+    const expected = (() => {
+      const d = new Date(last + 60000); d.setSeconds(0, 0)
+      for (let i = 0; i < 400; i++) {
+        const t = new Date(d.getTime()); t.setDate(t.getDate() + i)
+        const hit = new Date(t.getTime()); hit.setHours(2, 0, 0, 0)
+        if (hit.getTime() > last) return hit.getTime()
+      }
+      return 0
+    })()
+    assert.strictEqual(s.db.crawlNextAt, expected)
+    ok('成功收尾：默认 crawlCron → crawlNextAt = 上次之后的下一个每天 02:00')
   }
 
   {

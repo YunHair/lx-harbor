@@ -667,6 +667,157 @@ async function refreshAutomationAi() {
     }
   } catch (e) { /* 读不到就退回 config 里的 aiReview */ }
 }
+// ===== 1.1.1：定时调度 cron 构建器（下拉 + 填写，不暴露裸 `* * * * *`） =====
+// 表达式本身存配置（crawlCron / patrolCron），由 src/core/cron.js 在服务端解析调度；
+// 这里用 cron-lite.js（与服务端同语义）做 UI 预览与保存前校验，用户全程选下拉、填数字。
+const CRON_PREFIXES = ['Crawl', 'Patrol']
+
+/** 按频率模式显示/隐藏对应填写行，并亮出预览 */
+function cronModeShow(prefix, mode) {
+  const isTime = mode === 'daily' || mode === 'weekly' || mode === 'monthly'
+  const show = (part, on) => {
+    const el = $('wrap' + prefix + part)
+    if (el) el.style.display = on ? '' : 'none'
+  }
+  show('Time', isTime)
+  show('Dows', mode === 'weekly')
+  show('Doms', mode === 'monthly')
+  show('HourStep', mode === 'hourly')
+  show('HourMin', mode === 'hourly')
+  show('MinStep', mode === 'minutely')
+  show('Custom', mode === 'custom')
+  const pv = document.getElementById(prefix.toLowerCase() + 'CronPreview')
+  if (pv) pv.style.display = ''
+}
+
+/** 从 UI 拼出 cron 表达式 + 旧字段粗周期（兼容桌面版仍按小时/天数读的路径）。非法返回 {err} */
+function cronUIBuild(prefix, mode) {
+  const t = String(($('cfg' + prefix + 'Time') || {}).value || '02:00').split(':')
+  const h = String(Math.max(0, Math.min(23, parseInt(t[0], 10) || 0)))
+  const m = String(Math.max(0, Math.min(59, parseInt(t[1], 10) || 0)))
+  if (mode === 'daily') return { cron: `${m} ${h} * * *`, hours: 24, days: 1 }
+  if (mode === 'weekly') {
+    const sel = $('cfg' + prefix + 'Dows')
+    const dows = sel ? [...sel.selectedOptions].map(o => String(o.value)) : []
+    if (!dows.length) return { err: '每周频率需要至少勾选一个星期几' }
+    return { cron: `${m} ${h} * * ${[...new Set(dows)].sort((a, b) => a - b).join(',')}`, hours: 168, days: 7 }
+  }
+  if (mode === 'monthly') {
+    const raw = String(($('cfg' + prefix + 'Doms') || {}).value || '').trim()
+    const doms = raw.split(/[\uff0c,\s]+/).filter(Boolean).map(x => parseInt(x, 10)).filter(x => x >= 1 && x <= 31)
+    if (!doms.length) return { err: '每月频率需要填写几号（1-31，多个用逗号，例：1,15）' }
+    return { cron: `${m} ${h} ${[...new Set(doms)].sort((a, b) => a - b).join(',')} * *`, hours: 720, days: 30 }
+  }
+  if (mode === 'hourly') {
+    const step = Math.max(1, Math.min(23, parseInt(($('cfg' + prefix + 'HourStep') || {}).value, 10) || 6))
+    const m0 = Math.max(0, Math.min(59, parseInt(($('cfg' + prefix + 'HourMin') || {}).value, 10) || 0))
+    return { cron: `${m0} */${step} * * *`, hours: step, days: 1 }
+  }
+  if (mode === 'minutely') {
+    const step = Math.max(1, Math.min(59, parseInt(($('cfg' + prefix + 'MinStep') || {}).value, 10) || 30))
+    return { cron: `*/${step} * * * *`, hours: Math.max(1, Math.round(step / 60)), days: 1 }
+  }
+  const raw = String(($('cfg' + prefix + 'CronCustom') || {}).value || '').trim()
+  if (!window.cronLite || !cronLite.parseCron(raw)) return { err: 'cron 表达式无效（格式：分 时 日 月 周，例：0 2 * * 1-5）' }
+  return { cron: raw, hours: 24, days: 1 }
+}
+
+/** 预览：显示拼出的表达式与人话描述（无效时给错误提示） */
+function cronUIPreview(prefix) {
+  const modeEl = $('cfg' + prefix + 'Mode')
+  const built = cronUIBuild(prefix, (modeEl && modeEl.value) || 'daily')
+  const exprEl = $('cfg' + prefix + 'CronExpr')
+  const descEl = $('cfg' + prefix + 'CronDesc')
+  if (built.err) {
+    if (exprEl) exprEl.textContent = '—'
+    if (descEl) descEl.textContent = built.err
+    return
+  }
+  if (exprEl) exprEl.textContent = built.cron
+  if (descEl) descEl.textContent = (window.cronLite && cronLite.describeCron(built.cron)) || built.cron
+}
+
+/** 回填：从配置里的 cron 表达式反推模式与填写值；旧配置（无/无效 cron）回落「每天 + 旧开始时间」 */
+function cronUILoad(prefix, cfg) {
+  const key = prefix === 'Crawl' ? 'crawlCron' : 'patrolCron'
+  const timeKey = prefix === 'Crawl' ? 'crawlScheduleTime' : 'patrolScheduleTime'
+  const setTime = (h, m) => { $('cfg' + prefix + 'Time').value = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}` }
+  let cron = String((cfg && cfg[key]) || '').trim()
+  let mode = null
+  if (window.cronLite) {
+    const c = cronLite.parseCron(cron)
+    if (c) {
+      const p = cron.split(/\s+/)
+      const hStep = /^\*\/(\d+)$/.exec(p[1]) || /^(\d+)\/(\d+)$/.exec(p[1])
+      const mStep = /^\*\/(\d+)$/.exec(p[0])
+      if (p[2] === '*' && p[4] === '*' && hStep) {
+        mode = 'hourly'
+        $('cfg' + prefix + 'HourStep').value = hStep[2] || hStep[1]
+        $('cfg' + prefix + 'HourMin').value = p[0]
+      } else if (p[1] === '*' && p[2] === '*' && p[4] === '*' && mStep) {
+        mode = 'minutely'
+        $('cfg' + prefix + 'MinStep').value = mStep[1]
+      } else if (/^\d+$/.test(p[0]) && /^\d+$/.test(p[1])) {
+        setTime(parseInt(p[1], 10), parseInt(p[0], 10))
+        if (p[2] === '*' && p[4] === '*') mode = 'daily'
+        else if (p[2] === '*' && p[4] !== '*') {
+          mode = 'weekly'
+          const sel = $('cfg' + prefix + 'Dows')
+          const want = p[4].split(',')
+          if (sel) [...sel.options].forEach(o => { o.selected = want.includes(o.value) || (o.value === '0' && want.includes('7')) })
+        } else if (p[2] !== '*' && p[4] === '*') {
+          mode = 'monthly'
+          $('cfg' + prefix + 'Doms').value = p[2]
+        }
+      }
+    }
+  }
+  if (!mode) {
+    mode = 'daily'
+    const t = String((cfg && cfg[timeKey]) || '02:00').trim()
+    if (/^\d{1,2}:\d{2}$/.test(t)) {
+      const pt = t.split(':')
+      setTime(parseInt(pt[0], 10), parseInt(pt[1], 10))
+    } else setTime(2, 0)
+  }
+  const modeEl = $('cfg' + prefix + 'Mode')
+  if (modeEl) modeEl.value = mode
+  cronModeShow(prefix, mode)
+  cronUIPreview(prefix)
+}
+
+// 频率切换 / 任意填写变化 → 立即刷新预览
+CRON_PREFIXES.forEach(prefix => {
+  const modeEl = $('cfg' + prefix + 'Mode')
+  if (!modeEl) return
+  modeEl.addEventListener('change', () => { cronModeShow(prefix, modeEl.value); cronUIPreview(prefix) })
+  ;['Time', 'Dows', 'Doms', 'HourStep', 'HourMin', 'MinStep', 'CronCustom'].forEach(part => {
+    const el = $('cfg' + prefix + part)
+    if (el) el.addEventListener('change', () => cronUIPreview(prefix))
+  })
+})
+
+/** cron 人话描述（总览卡片 / 日志共用）；cron 缺失时回落旧的「每 N 天 HH:MM」文案 */
+function cronDescOf(expr, fallbackDays, fallbackTime) {
+  const d = (window.cronLite && cronLite.describeCron(expr)) || ''
+  if (d) return d
+  return `每 ${Math.max(1, Number(fallbackDays) || 1)} 天 ${String(fallbackTime || '02:00').trim()}`
+}
+
+/** 保存用：从 UI 生成 cron 配置补丁（含旧字段同步）；无效时带 __err 由调用方中断保存 */
+function cronPatchFromUI(prefix) {
+  const built = cronUIBuild(prefix, ($('cfg' + prefix + 'Mode') || {}).value || 'daily')
+  if (built.err) return { __err: (prefix === 'Crawl' ? '定时爬取调度：' : '定时巡检调度：') + built.err }
+  const t = String(($('cfg' + prefix + 'Time') || {}).value || '02:00').trim()
+  const isCrawl = prefix === 'Crawl'
+  return {
+    [isCrawl ? 'crawlCron' : 'patrolCron']: built.cron,
+    [isCrawl ? 'crawlScheduleTime' : 'patrolScheduleTime']: /^\d{1,2}:\d{2}$/.test(t) ? t : '02:00',
+    [isCrawl ? 'crawlIntervalDays' : 'patrolIntervalDays']: built.days,
+    [isCrawl ? 'crawlIntervalHours' : 'patrolIntervalHours']: Math.max(1, Math.min(720, built.hours)),
+  }
+}
+
 function renderAutomationOverview() {
   const box = $('autoGrid')
   if (!box) return
@@ -682,7 +833,7 @@ function renderAutomationOverview() {
       title: '定时爬取',
       on: crawlOn,
       desc: crawlOn
-        ? `每 ${Math.max(1, Number(c.crawlIntervalDays) || 1)} 天 ${String(c.crawlScheduleTime || '02:00').trim()} 增量爬取${c.crawlAutoImport ? ' → 检测新增 / 变化 → 自动灌入灌入目标（全自动闭环）' : '（未开启「爬取结束后自动灌入」，只采集不自动灌入）'} · 上次爬取：${fmtTs(state.lastCrawl)}`
+        ? `${cronDescOf(c.crawlCron, c.crawlIntervalDays, c.crawlScheduleTime)} 增量爬取${c.crawlAutoImport ? ' → 检测新增 / 变化 → 自动灌入灌入目标（全自动闭环）' : '（未开启「爬取结束后自动灌入」，只采集不自动灌入）'} · 上次爬取：${fmtTs(state.lastCrawl)}`
         : `未开启 · 上次爬取：${fmtTs(state.lastCrawl)}（手动采集与「一键全流程」仍可随时使用）`,
       goto: 'collections',
       anchor: 'col-schedule',
@@ -693,7 +844,7 @@ function renderAutomationOverview() {
       title: '健康巡检',
       on: patrolOn,
       desc: patrolOn
-        ? `每 ${Math.max(1, Number(c.patrolIntervalDays) || 1)} 天 ${String(c.patrolScheduleTime || '02:00').trim()} 重测已灌入音源${c.patrolAutoDelete ? `，连续失效 ${c.patrolDeleteAfter || 3} 次自动删除${c.patrolRefill ? '（删除后自动补源）' : ''}` : (c.patrolAutoDisable !== false ? `，连续失效 ${c.patrolDisableAfter || 2} 次自动禁用` : '，失效仅提示不自动处置')} · 失败后退避 ${c.patrolRetryMinutes || 15} 分钟 · 上次巡检：${fmtTs(state.patrol && state.patrol.lastRun)}`
+        ? `${cronDescOf(c.patrolCron, c.patrolIntervalDays, c.patrolScheduleTime)} 重测已灌入音源${c.patrolAutoDelete ? `，连续失效 ${c.patrolDeleteAfter || 3} 次自动删除${c.patrolRefill ? '（删除后自动补源）' : ''}` : (c.patrolAutoDisable !== false ? `，连续失效 ${c.patrolDisableAfter || 2} 次自动禁用` : '，失效仅提示不自动处置')} · 失败后退避 ${c.patrolRetryMinutes || 15} 分钟 · 上次巡检：${fmtTs(state.patrol && state.patrol.lastRun)}`
         : `未开启 · 上次巡检：${fmtTs(state.patrol && state.patrol.lastRun)}（「已灌入」页可随时手动巡检）`,
       goto: 'settings',
       anchor: 'set-patrol',
@@ -764,8 +915,7 @@ async function loadConfig() {
   $('cfgApiHostBackfillMax').value = c.apiHostBackfillMax != null ? c.apiHostBackfillMax : 200
   $('cfgApiHostBackfillBudgetSec').value = Math.round((Number(c.apiHostBackfillBudgetMs) || 180000) / 1000)
   $('cfgPatrolOn').checked = !!c.patrolEnabled
-  $('cfgPatrolDays').value = Math.max(1, Number(c.patrolIntervalDays) || 1)
-  $('cfgPatrolTime').value = /^\d{1,2}:\d{2}$/.test(String(c.patrolScheduleTime || '').trim()) ? String(c.patrolScheduleTime).trim() : '02:00'
+  cronUILoad('Patrol', c)
   $('cfgPatrolRetryMinutes').value = c.patrolRetryMinutes || 15
   $('cfgPatrolDisable').checked = c.patrolAutoDisable !== false
   $('cfgPatrolAutoDelete').checked = !!c.patrolAutoDelete
@@ -781,8 +931,7 @@ async function loadConfig() {
   $('cfgTrustedObfDomains').value = (c.trustedObfDomains || []).join(', ')
   $('cfgCrawlOn').checked = !!c.crawlScheduleEnabled
   $('cfgCrawlAutoImport').checked = !!c.crawlAutoImport
-  $('cfgCrawlDays').value = Math.max(1, Number(c.crawlIntervalDays) || 1)
-  $('cfgCrawlTime').value = /^\d{1,2}:\d{2}$/.test(String(c.crawlScheduleTime || '').trim()) ? String(c.crawlScheduleTime).trim() : '02:00'
+  cronUILoad('Crawl', c)
   $('cfgCrawlSinceDays').value = Math.max(0, Number(c.crawlSinceDays) || 0)
   $('cfgCrawlLatestOnly').checked = c.crawlLatestOnly !== false
   $('cfgCrawlerBlockPatterns').value = (c.crawlerBlockPatterns || []).join('\n')
@@ -823,6 +972,11 @@ async function saveAllCfg() {
       return
     }
   }
+  // 1.1.1：cron 构建器校验（自定义表达式无效 / 每周没选几号 / 每月没填几号时中断保存）
+  const crawlCronPatch = cronPatchFromUI('Crawl')
+  if (crawlCronPatch.__err) { toast(crawlCronPatch.__err, 'err'); return }
+  const patrolCronPatch = cronPatchFromUI('Patrol')
+  if (patrolCronPatch.__err) { toast(patrolCronPatch.__err, 'err'); return }
   const patch = {
     platforms: state.platforms,
     activePlatformId: state.activePlatformId,
@@ -849,11 +1003,8 @@ async function saveAllCfg() {
     apiHostBackfillBudgetMs: Math.max(5000, Math.min(3600000,
       (parseInt($('cfgApiHostBackfillBudgetSec').value, 10) || 180) * 1000)),
     patrolEnabled: $('cfgPatrolOn').checked,
-    // 1.1.0：巡检改为「相隔 N 天 + 开始时间」；patrolIntervalHours 同步为天数×24，
-    // 兼容桌面版等仍按小时读的旧路径
-    patrolIntervalDays: Math.max(1, Math.min(365, parseInt($('cfgPatrolDays').value, 10) || 1)),
-    patrolScheduleTime: /^\d{1,2}:\d{2}$/.test(String($('cfgPatrolTime').value || '').trim()) ? String($('cfgPatrolTime').value).trim() : '02:00',
-    patrolIntervalHours: Math.max(1, Math.min(720, parseInt($('cfgPatrolDays').value, 10) || 1) * 24),
+    // 1.1.1：巡检调度改 cron 构建（下拉+填写）；旧字段按粗周期同步，兼容桌面版小时/天数路径
+    ...patrolCronPatch,
     patrolRetryMinutes: Math.max(1, Math.min(1440, parseInt($('cfgPatrolRetryMinutes').value, 10) || 15)),
     patrolAutoDisable: $('cfgPatrolDisable').checked,
     patrolAutoDelete: $('cfgPatrolAutoDelete').checked,
@@ -867,10 +1018,8 @@ async function saveAllCfg() {
     trustedObfDomains: $('cfgTrustedObfDomains').value.split(/[,\uff0c\s]+/).map(x => x.trim()).filter(Boolean),
     crawlScheduleEnabled: $('cfgCrawlOn').checked,
     crawlAutoImport: $('cfgCrawlAutoImport').checked,
-    // 1.1.0：定时爬取改为「相隔 N 天 + 开始时间（默认 02:00）」；crawlIntervalHours 同步为天数×24
-    crawlIntervalDays: Math.max(1, Math.min(365, parseInt($('cfgCrawlDays').value, 10) || 1)),
-    crawlScheduleTime: /^\d{1,2}:\d{2}$/.test(String($('cfgCrawlTime').value || '').trim()) ? String($('cfgCrawlTime').value).trim() : '02:00',
-    crawlIntervalHours: Math.max(1, Math.min(720, parseInt($('cfgCrawlDays').value, 10) || 1) * 24),
+    // 1.1.1：定时爬取调度改 cron 构建（同巡检）
+    ...crawlCronPatch,
     crawlSinceDays: Math.max(0, Math.min(365, parseInt($('cfgCrawlSinceDays').value, 10) || 0)),
     crawlLatestOnly: $('cfgCrawlLatestOnly').checked,
     crawlerBlockPatterns: $('cfgCrawlerBlockPatterns').value.split(/\r?\n/).map(x => x.trim()).filter(Boolean),

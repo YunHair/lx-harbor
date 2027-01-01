@@ -18,6 +18,8 @@ const path = require('path')
 const zlib = require('zlib')
 const { Store } = require('../core/store')
 const { Hunter, formatIntervalHours, patrolSchedule } = require('../core/hunter')
+// 1.1.1：cron 人话描述（定时爬取/巡检到期日志统一用它，无效表达式时回落旧文案）
+const { describeCron } = require('../core/cron')
 const { getActiveService, getService, resolveService, TYPE_LABELS, NO_ACCOUNT_ERR } = require('../core/services')
 const { makeProbeQueue } = require('../core/probeQueue')
 const { createUpdater } = require('../core/sourceUpdate')
@@ -1384,16 +1386,16 @@ server.listen(PORT, process.env.BIND_HOST || '0.0.0.0', () => {
       const sched = patrolSchedule(cfg, store.db.patrol, Date.now())
       const last = sched.last
       const hours = sched.hours
-      // 1.1.0：到期判据统一走 sched.due —— 没设「巡检开始时间」时是「距上次 ≥ 间隔」，
-      // 设了（HH:MM，默认 02:00）时是「距上次 ≥ N 天后的下一个 HH:MM」；失败重试节奏不变。
+      // 1.1.0：到期判据统一走 sched.due —— cron（1.1.1）有效时是「上次巡检后的下一个
+      // cron 触发点已过」，否则没设「巡检开始时间」时是「距上次 ≥ 间隔」，设了（HH:MM，
+      // 默认 02:00）时是「距上次 ≥ N 天后的下一个 HH:MM」；失败重试节奏不变。
       // 关键：触发前就写 lastAttempt。旧代码只在 runPatrol 成功收尾写 lastRun，推送服务端一关，
       // 每分钟轮询都会判「到期」并真跑一轮，日志被 fetch failed 刷屏（2026-11-06 实测）。
       if (sched.due) {
         const patrolTime = String(cfg.patrolScheduleTime || '').trim()
         const patrolDays = Math.max(1, Number(cfg.patrolIntervalDays) || 1)
-        const span = /^\d{1,2}:\d{2}$/.test(patrolTime)
-          ? `每 ${patrolDays} 天 ${patrolTime}`
-          : formatIntervalHours(hours)
+        const span = describeCron(cfg.patrolCron)
+          || (/^\d{1,2}:\d{2}$/.test(patrolTime) ? `每 ${patrolDays} 天 ${patrolTime}` : formatIntervalHours(hours))
         store.db.patrol = Object.assign({}, store.db.patrol, { lastAttempt: Date.now(), lastError: null })
         store.saveDb()
         pushLog({
@@ -1484,11 +1486,10 @@ server.listen(PORT, process.env.BIND_HOST || '0.0.0.0', () => {
       } catch (e) {}
       const crawlTime = String(cfg.crawlScheduleTime || '').trim()
       const crawlDays = Math.max(1, Number(cfg.crawlIntervalDays) || 1)
-      // 1.1.0：设了「开始时间」显示为「每 N 天 HH:MM」；crawlNextAt 由 runCrawl 收尾按
-      // 同一规则算好（见 crawlSchedule.nextScheduledAt），这里只做「到没到点」。
-      const span = /^\d{1,2}:\d{2}$/.test(crawlTime)
-        ? `每 ${crawlDays} 天 ${crawlTime}`
-        : formatIntervalHours(hours)
+      // 1.1.1：cron 有效时显示人话描述；crawlNextAt 由 runCrawl 收尾按同一规则算好
+      // （见 crawlSchedule.planNextCrawl），这里只做「到没到点」。
+      const span = describeCron(cfg.crawlCron)
+        || (/^\d{1,2}:\d{2}$/.test(crawlTime) ? `每 ${crawlDays} 天 ${crawlTime}` : formatIntervalHours(hours))
       if (cfg.crawlAutoImport) {
         pushLog({ msg: `定时爬取到期（${span}），开始「增量爬取 → 检测 → 自动灌入」…`, module: '爬取', level: 'info', at: Date.now() })
         hunter.runAutoPipeline().catch(e => pushLog({ msg: '定时任务失败：' + String((e && e.message) || e), module: '爬取', level: 'error', at: Date.now() }))

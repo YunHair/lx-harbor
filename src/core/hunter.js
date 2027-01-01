@@ -21,6 +21,8 @@ const { normName, nameBody, scriptName, candidateRepo, serverRepo, baseNameKey, 
 const { computeVeto, isFrozen, vetoReason, splitFrozen, VETO_PRIORITY, profileServerFleet, VETO_TYPES } = require('./serverVeto')
 // v1.13.0：定时爬取的下次允许时间（配额 → 代理/镜像 → 指数退避，纯函数）
 const { planNextCrawl, describeNextCrawl, nextScheduledAt } = require('./crawlSchedule')
+// 1.1.1：cron 表达式解析 / 下次触发 / 人话描述（定时爬取与巡检共用）
+const { parseCron, nextCronAt, describeCron } = require('./cron')
 const { compareVerdict, describeQuality, profile: qualityProfile, compareImportQuality } = require('./quality')
 // R9（v1.13.15）：追更链（updateTip.url）的出站域名校验。
 // 复用 outbound-policy.js 的私网/回环判据（checkOutbound），不自写一套——
@@ -304,13 +306,19 @@ function patrolSchedule(cfg, patrol, now) {
   const retryMs = Math.min(intervalMs, retryMinutes * 60 * 1000)
   const gapMs = failed ? retryMs : intervalMs
   const elapsed = t - last
-  // 1.1.0：设置了「巡检开始时间」（HH:MM，默认 02:00）时，成功节奏改为
-  // 「距上次 ≥ patrolIntervalDays 天后的下一个 HH:MM 时刻」；失败重试节奏不变
-  // （patrolRetryMinutes 优先），时间设定只作用于成功节奏。
+  // 1.1.1：配置了有效 patrolCron（UI「频率下拉+填写」拼出）时优先按纯日历 cron 推进。
+  // 锚点：last>0 → 上次巡检时刻；从没跑过 → 当天 00:00（稳定锚点，不能用「当前时刻」——
+  // 每分钟轮询会推着锚点走，触发点一过锚点也跟着推走，永远不会到期）。
+  // 语义：过了当天的首个 cron 触发点就跑，之前不提前；失败重试节奏不变（patrolRetryMinutes）。
   const timeStr = String((cfg && cfg.patrolScheduleTime) || '').trim()
   const hasTime = /^\d{1,2}:\d{2}$/.test(timeStr)
+  const cronStr = String((cfg && cfg.patrolCron) || '').trim()
+  let cronAnchor = last
+  if (!cronAnchor) { const dayStart = new Date(t); dayStart.setHours(0, 0, 0, 0); cronAnchor = dayStart.getTime() }
   let dueByInterval = elapsed >= intervalMs
-  if (!failed && hasTime) {
+  if (!failed && cronStr && nextCronAt(cronStr, cronAnchor)) {
+    dueByInterval = t >= nextCronAt(cronStr, cronAnchor)
+  } else if (!failed && hasTime) {
     dueByInterval = t >= nextScheduledAt(last, cfg && cfg.patrolIntervalDays, timeStr, t)
   }
   const dueByRetry = failed && elapsed >= retryMs
@@ -1816,7 +1824,8 @@ class Hunter {
     const plan = planNextCrawl({
       now: Date.now(),
       intervalHours: cfg.crawlIntervalHours,
-      // 1.1.0：设置里配置了「开始时间」（HH:MM，默认 02:00）时按「相隔 N 天的该时刻」推进
+      // 1.1.1：有效 crawlCron 优先（纯日历 cron 推进）；旧「开始时间（HH:MM）+ 相隔天数」回落
+      cron: cfg.crawlCron,
       scheduleDays: cfg.crawlIntervalDays,
       scheduleTime: cfg.crawlScheduleTime,
       lastCrawl: db.lastCrawl || 0,
@@ -1834,9 +1843,13 @@ class Hunter {
     if (error) {
       this.log(`定时爬取本轮失败（连续第 ${attempts} 次）：${plan.reason}；下次在 ${describeNextCrawl(plan)} 重试`, '爬取', 'warn')
     } else if (attempts === 0 && prev && prev.ok === false) {
-      const schedText = /^\d{1,2}:\d{2}$/.test(String(cfg.crawlScheduleTime || '').trim())
-        ? `计划时刻（每 ${Math.max(1, Number(cfg.crawlIntervalDays) || 1)} 天 ${String(cfg.crawlScheduleTime).trim()}）`
-        : `间隔 ${Math.max(1, Number(cfg.crawlIntervalHours) || 24)} 小时`
+      // 1.1.1：cron 有效时用人话描述（每天 02:00 / 每周一、五 02:00 / 每 6 小时…），
+      // 否则回落旧的「每 N 天 HH:MM」/「间隔 N 小时」文案
+      const schedText = parseCron(cfg.crawlCron)
+        ? `计划时刻（${describeCron(cfg.crawlCron)}）`
+        : /^\d{1,2}:\d{2}$/.test(String(cfg.crawlScheduleTime || '').trim())
+          ? `计划时刻（每 ${Math.max(1, Number(cfg.crawlIntervalDays) || 1)} 天 ${String(cfg.crawlScheduleTime).trim()}）`
+          : `间隔 ${Math.max(1, Number(cfg.crawlIntervalHours) || 24)} 小时`
       this.log(`定时爬取已恢复正常，下次按${schedText}执行`, '爬取')
     }
   }

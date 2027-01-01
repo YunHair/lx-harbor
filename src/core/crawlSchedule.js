@@ -18,6 +18,8 @@
  * 纯函数：不读时间、不碰网络，全部入参由调用方给，方便单测。
  */
 
+const { nextCronAt } = require('./cron')
+
 /** 网络真不通时的退避阶梯（分钟） */
 const BACKOFF_MIN = [5, 15, 30, 60]
 /** 代理/镜像健康时的短重试间隔（毫秒） */
@@ -41,6 +43,8 @@ function parseHHMM(s, defH, defM) {
  * 例：上次今天 09:30，每天 02:00 → 明天 02:00；上次今天 01:00，每天 02:00 → 今天 02:00。
  * 从没跑过（last=0）时为首个 ≥ now 的 HH:MM。
  * 注：按毫秒步进天数，跨夏令时时区可能偏移 1 小时；目标环境（中国）无夏令时，不处理。
+ *
+ * 1.1.1：这条路径只作为 crawlCron 缺失/无效时的回落；正常配置走 cron（见 planNextCrawl）。
  */
 function nextScheduledAt(last, intervalDays, time, now) {
   const days = Math.max(1, Number(intervalDays) || 1)
@@ -64,6 +68,9 @@ function nextScheduledAt(last, intervalDays, time, now) {
  * @param {object} p
  * @param {number} p.now                当前时间
  * @param {number} p.intervalHours      设置里的爬取间隔（小时）
+ * @param {string} [p.cron]             1.1.1：cron 表达式（有效时优先按它推进）
+ * @param {number} [p.scheduleDays]     1.1.0 回落：相隔天数
+ * @param {string} [p.scheduleTime]     1.1.0 回落：开始时刻 HH:MM
  * @param {number} p.lastCrawl          上次**成功**完成时间（0 = 从没成功过）
  * @param {object|null} p.lastResult    {ok, attempts, error} 上一轮结果
  * @param {object|null} p.quota         checkQuota 结果 {ok:false, resetMin} 表示配额耗尽
@@ -78,9 +85,19 @@ function planNextCrawl(p) {
   const lastResult = p.lastResult || null
 
   // ① 成功 / 从没跑过 → 正常节奏（从没成功过时 lastCrawl=0，dueAt 在过去，等于立刻可跑）
-  //   1.0.10：设置了 scheduleTime（HH:MM，默认 02:00）时改为「相隔 scheduleDays 天的
-  //   HH:MM 时刻」推进；失败分支（配额/短重试/退避）不受影响，只管成功节奏。
+  //   1.1.1：配置了有效 crawlCron（UI「频率下拉+填写」拼出，高级可直填）时按纯日历 cron
+  //   推进——到点就跑，不依赖上次锚点；旧「相隔 N 天 + HH:MM」与「小时间隔」依次回落。
+  //   失败分支（配额/短重试/退避）不受影响，只管成功节奏。
   if (!lastResult || lastResult.ok) {
+    const cronStr = typeof p.cron === 'string' ? p.cron.trim() : ''
+    if (cronStr && nextCronAt(cronStr, now)) {
+      return {
+        dueAt: nextCronAt(cronStr, now),
+        kind: 'normal',
+        delayMin: Math.max(0, Math.round((nextCronAt(cronStr, now) - now) / 60000)),
+        reason: '上轮成功，按计划时间推进'
+      }
+    }
     const hasTime = typeof p.scheduleTime === 'string' && /^\d{1,2}:\d{2}$/.test(p.scheduleTime.trim())
     const dueAt = hasTime
       ? nextScheduledAt(lastCrawl, p.scheduleDays, p.scheduleTime, now)
@@ -134,3 +151,4 @@ function describeNextCrawl(plan) {
 }
 
 module.exports = { planNextCrawl, describeNextCrawl, nextScheduledAt, parseHHMM, BACKOFF_MIN, RETRY_SOON_MS }
+module.exports.cron = require('./cron')
