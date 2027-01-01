@@ -25,6 +25,41 @@ const RETRY_SOON_MS = 2 * 60 * 1000
 /** 配额重置后多等一点，避免刚好撞在边界上 */
 const QUOTA_PAD_MS = 60 * 1000
 
+/** 解析 HH:MM（无效时回落到默认 02:00） */
+function parseHHMM(s, defH, defM) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(s || '').trim())
+  if (!m) return { h: defH, m: defM }
+  const h = parseInt(m[1], 10)
+  const mm = parseInt(m[2], 10)
+  if (!(h >= 0 && h <= 23 && mm >= 0 && mm <= 59)) return { h: defH, m: defM }
+  return { h, m: mm }
+}
+
+/**
+ * 「相隔 N 天、从 HH:MM 开始」的下一次执行时刻（本地时区，cron 语义）。
+ * 锚点 = 「上次执行那一天」的 HH:MM；若它不晚于上次执行时刻，则按 N 天步进到未来。
+ * 例：上次今天 09:30，每天 02:00 → 明天 02:00；上次今天 01:00，每天 02:00 → 今天 02:00。
+ * 从没跑过（last=0）时为首个 ≥ now 的 HH:MM。
+ * 注：按毫秒步进天数，跨夏令时时区可能偏移 1 小时；目标环境（中国）无夏令时，不处理。
+ */
+function nextScheduledAt(last, intervalDays, time, now) {
+  const days = Math.max(1, Number(intervalDays) || 1)
+  const { h, m } = parseHHMM(time, 2, 0)
+  const DAY = 86400000
+  const base = Number(last) || 0
+  if (!base) {
+    const t0 = Number(now) || Date.now()
+    const d = new Date(t0)
+    d.setHours(h, m, 0, 0)
+    if (d.getTime() < t0) d.setTime(d.getTime() + DAY)
+    return d.getTime()
+  }
+  const anchor = new Date(base)
+  anchor.setHours(h, m, 0, 0)
+  while (anchor.getTime() <= base) anchor.setTime(anchor.getTime() + days * DAY)
+  return anchor.getTime()
+}
+
 /**
  * @param {object} p
  * @param {number} p.now                当前时间
@@ -43,13 +78,18 @@ function planNextCrawl(p) {
   const lastResult = p.lastResult || null
 
   // ① 成功 / 从没跑过 → 正常节奏（从没成功过时 lastCrawl=0，dueAt 在过去，等于立刻可跑）
+  //   1.0.10：设置了 scheduleTime（HH:MM，默认 02:00）时改为「相隔 scheduleDays 天的
+  //   HH:MM 时刻」推进；失败分支（配额/短重试/退避）不受影响，只管成功节奏。
   if (!lastResult || lastResult.ok) {
-    const dueAt = lastCrawl + intervalMs
+    const hasTime = typeof p.scheduleTime === 'string' && /^\d{1,2}:\d{2}$/.test(p.scheduleTime.trim())
+    const dueAt = hasTime
+      ? nextScheduledAt(lastCrawl, p.scheduleDays, p.scheduleTime, now)
+      : lastCrawl + intervalMs
     return {
       dueAt,
       kind: 'normal',
       delayMin: Math.max(0, Math.round((dueAt - now) / 60000)),
-      reason: lastResult ? '上轮成功，按间隔推进' : '没有上轮记录，按间隔推进'
+      reason: lastResult ? '上轮成功，按计划时间推进' : '没有上轮记录，按计划时间推进'
     }
   }
 
@@ -93,4 +133,4 @@ function describeNextCrawl(plan) {
   return `${plan.delayMin} 分钟后（${plan.reason}）`
 }
 
-module.exports = { planNextCrawl, describeNextCrawl, BACKOFF_MIN, RETRY_SOON_MS }
+module.exports = { planNextCrawl, describeNextCrawl, nextScheduledAt, parseHHMM, BACKOFF_MIN, RETRY_SOON_MS }

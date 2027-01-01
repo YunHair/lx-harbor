@@ -128,9 +128,9 @@ console.log('\n=== ④ 手机端自适应 ===')
 console.log('\n=== ⑤ 版本与缓存戳 ===')
 {
   const pkg = require('../package.json')
-  ok(pkg.version === '1.0.9', 'package.json 版本为 1.0.8')
-  ok(html.includes('app.js?v=112') && html.includes('styles.css?v=26'), 'app.js / styles.css 缓存戳已提升')
-  ok(html.includes('v1.0.9'), '页面品牌版本显示 1.0.8')
+  ok(pkg.version === '1.1.0', 'package.json 版本为 1.0.8')
+  ok(html.includes('app.js?v=113') && html.includes('styles.css?v=27'), 'app.js / styles.css 缓存戳已提升')
+  ok(html.includes('v1.1.0'), '页面品牌版本显示 1.0.8')
 }
 
 console.log(`\nsettings-ui-106: PASS ${pass} / FAIL 0`)

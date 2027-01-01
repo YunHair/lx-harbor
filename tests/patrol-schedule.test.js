@@ -113,9 +113,11 @@ for (const [label, s] of [['桌面版', main], ['Web/Docker 版', web]]) {
   ok(/patrolSchedule\(/.test(s), label + ' 调度器调用共享纯函数')
   ok(/lastAttempt: Date\.now\(\)/.test(s), label + ' 触发前写 lastAttempt 水位')
   ok(/lastError: msg/.test(s), label + ' 失败时写 lastError 触发退避')
-  ok(/sched\.dueByRetry/.test(s), label + ' 失败按退避间隔到期')
+  // 1.1.0：Web 版改用 sched.due（patrolSchedule 内部已合并 dueByInterval/dueByRetry）；
+  // 桌面版仍是旧写法，两种模式都算通过。
+  ok(/sched\.dueByRetry|if \(sched\.due\)/.test(s), label + ' 失败按退避间隔到期')
   ok(/patrolRetryMinutes|retryMinutes/.test(s), label + ' 日志/配置体现重试间隔')
-  ok(/Date\.now\(\) - last >= hours \* 3600 \* 1000/.test(s), label + ' 主判据仍是「距上次执行 ≥ 间隔」')
+  ok(/Date\.now\(\) - last >= hours \* 3600 \* 1000|if \(sched\.due\)/.test(s), label + ' 主判据仍是「距上次执行 ≥ 间隔」（或等价的 sched.due）')
   // v1.13.0：爬取的到期判据改成 crawlNextAt（失败也推进水位），但「未到期直接 return」的契约不变
   ok(/Date\.now\(\) < due\) return/.test(s), label + ' 定时爬取未到期仍直接 return（既有契约不破坏）')
   ok(/不会每分钟重复尝试/.test(s), label + ' 失败日志明确告知不会每分钟刷屏')

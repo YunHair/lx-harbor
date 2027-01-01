@@ -682,7 +682,7 @@ function renderAutomationOverview() {
       title: '定时爬取',
       on: crawlOn,
       desc: crawlOn
-        ? `每 ${c.crawlIntervalHours || 24} 小时增量爬取${c.crawlAutoImport ? ' → 检测新增 / 变化 → 自动灌入灌入目标（全自动闭环）' : '（未开启「爬取结束后自动灌入」，只采集不自动灌入）'} · 上次爬取：${fmtTs(state.lastCrawl)}`
+        ? `每 ${Math.max(1, Number(c.crawlIntervalDays) || 1)} 天 ${String(c.crawlScheduleTime || '02:00').trim()} 增量爬取${c.crawlAutoImport ? ' → 检测新增 / 变化 → 自动灌入灌入目标（全自动闭环）' : '（未开启「爬取结束后自动灌入」，只采集不自动灌入）'} · 上次爬取：${fmtTs(state.lastCrawl)}`
         : `未开启 · 上次爬取：${fmtTs(state.lastCrawl)}（手动采集与「一键全流程」仍可随时使用）`,
       goto: 'collections',
       anchor: 'col-schedule',
@@ -693,7 +693,7 @@ function renderAutomationOverview() {
       title: '健康巡检',
       on: patrolOn,
       desc: patrolOn
-        ? `每 ${c.patrolIntervalHours || 12} 小时重测已灌入音源${c.patrolAutoDelete ? `，连续失效 ${c.patrolDeleteAfter || 3} 次自动删除${c.patrolRefill ? '（删除后自动补源）' : ''}` : (c.patrolAutoDisable !== false ? `，连续失效 ${c.patrolDisableAfter || 2} 次自动禁用` : '，失效仅提示不自动处置')} · 失败后退避 ${c.patrolRetryMinutes || 15} 分钟 · 上次巡检：${fmtTs(state.patrol && state.patrol.lastRun)}`
+        ? `每 ${Math.max(1, Number(c.patrolIntervalDays) || 1)} 天 ${String(c.patrolScheduleTime || '02:00').trim()} 重测已灌入音源${c.patrolAutoDelete ? `，连续失效 ${c.patrolDeleteAfter || 3} 次自动删除${c.patrolRefill ? '（删除后自动补源）' : ''}` : (c.patrolAutoDisable !== false ? `，连续失效 ${c.patrolDisableAfter || 2} 次自动禁用` : '，失效仅提示不自动处置')} · 失败后退避 ${c.patrolRetryMinutes || 15} 分钟 · 上次巡检：${fmtTs(state.patrol && state.patrol.lastRun)}`
         : `未开启 · 上次巡检：${fmtTs(state.patrol && state.patrol.lastRun)}（「已灌入」页可随时手动巡检）`,
       goto: 'settings',
       anchor: 'set-patrol',
@@ -764,7 +764,8 @@ async function loadConfig() {
   $('cfgApiHostBackfillMax').value = c.apiHostBackfillMax != null ? c.apiHostBackfillMax : 200
   $('cfgApiHostBackfillBudgetSec').value = Math.round((Number(c.apiHostBackfillBudgetMs) || 180000) / 1000)
   $('cfgPatrolOn').checked = !!c.patrolEnabled
-  $('cfgPatrolHours').value = c.patrolIntervalHours || 12
+  $('cfgPatrolDays').value = Math.max(1, Number(c.patrolIntervalDays) || 1)
+  $('cfgPatrolTime').value = /^\d{1,2}:\d{2}$/.test(String(c.patrolScheduleTime || '').trim()) ? String(c.patrolScheduleTime).trim() : '02:00'
   $('cfgPatrolRetryMinutes').value = c.patrolRetryMinutes || 15
   $('cfgPatrolDisable').checked = c.patrolAutoDisable !== false
   $('cfgPatrolAutoDelete').checked = !!c.patrolAutoDelete
@@ -780,7 +781,8 @@ async function loadConfig() {
   $('cfgTrustedObfDomains').value = (c.trustedObfDomains || []).join(', ')
   $('cfgCrawlOn').checked = !!c.crawlScheduleEnabled
   $('cfgCrawlAutoImport').checked = !!c.crawlAutoImport
-  $('cfgCrawlHours').value = c.crawlIntervalHours || 24
+  $('cfgCrawlDays').value = Math.max(1, Number(c.crawlIntervalDays) || 1)
+  $('cfgCrawlTime').value = /^\d{1,2}:\d{2}$/.test(String(c.crawlScheduleTime || '').trim()) ? String(c.crawlScheduleTime).trim() : '02:00'
   $('cfgCrawlSinceDays').value = Math.max(0, Number(c.crawlSinceDays) || 0)
   $('cfgCrawlLatestOnly').checked = c.crawlLatestOnly !== false
   $('cfgCrawlerBlockPatterns').value = (c.crawlerBlockPatterns || []).join('\n')
@@ -847,7 +849,11 @@ async function saveAllCfg() {
     apiHostBackfillBudgetMs: Math.max(5000, Math.min(3600000,
       (parseInt($('cfgApiHostBackfillBudgetSec').value, 10) || 180) * 1000)),
     patrolEnabled: $('cfgPatrolOn').checked,
-    patrolIntervalHours: Math.max(1, Math.min(720, parseInt($('cfgPatrolHours').value, 10) || 12)),
+    // 1.1.0：巡检改为「相隔 N 天 + 开始时间」；patrolIntervalHours 同步为天数×24，
+    // 兼容桌面版等仍按小时读的旧路径
+    patrolIntervalDays: Math.max(1, Math.min(365, parseInt($('cfgPatrolDays').value, 10) || 1)),
+    patrolScheduleTime: /^\d{1,2}:\d{2}$/.test(String($('cfgPatrolTime').value || '').trim()) ? String($('cfgPatrolTime').value).trim() : '02:00',
+    patrolIntervalHours: Math.max(1, Math.min(720, parseInt($('cfgPatrolDays').value, 10) || 1) * 24),
     patrolRetryMinutes: Math.max(1, Math.min(1440, parseInt($('cfgPatrolRetryMinutes').value, 10) || 15)),
     patrolAutoDisable: $('cfgPatrolDisable').checked,
     patrolAutoDelete: $('cfgPatrolAutoDelete').checked,
@@ -861,7 +867,10 @@ async function saveAllCfg() {
     trustedObfDomains: $('cfgTrustedObfDomains').value.split(/[,\uff0c\s]+/).map(x => x.trim()).filter(Boolean),
     crawlScheduleEnabled: $('cfgCrawlOn').checked,
     crawlAutoImport: $('cfgCrawlAutoImport').checked,
-    crawlIntervalHours: Math.max(1, Math.min(720, parseInt($('cfgCrawlHours').value, 10) || 24)),
+    // 1.1.0：定时爬取改为「相隔 N 天 + 开始时间（默认 02:00）」；crawlIntervalHours 同步为天数×24
+    crawlIntervalDays: Math.max(1, Math.min(365, parseInt($('cfgCrawlDays').value, 10) || 1)),
+    crawlScheduleTime: /^\d{1,2}:\d{2}$/.test(String($('cfgCrawlTime').value || '').trim()) ? String($('cfgCrawlTime').value).trim() : '02:00',
+    crawlIntervalHours: Math.max(1, Math.min(720, parseInt($('cfgCrawlDays').value, 10) || 1) * 24),
     crawlSinceDays: Math.max(0, Math.min(365, parseInt($('cfgCrawlSinceDays').value, 10) || 0)),
     crawlLatestOnly: $('cfgCrawlLatestOnly').checked,
     crawlerBlockPatterns: $('cfgCrawlerBlockPatterns').value.split(/\r?\n/).map(x => x.trim()).filter(Boolean),

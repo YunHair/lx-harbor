@@ -20,7 +20,7 @@ const { normName, nameBody, scriptName, candidateRepo, serverRepo, baseNameKey, 
 // v1.13.0：服务端动作（禁用 / 单平台禁用 / 隔离 / 删除）→ 本地冻结标记，防止「删了又灌回来」
 const { computeVeto, isFrozen, vetoReason, splitFrozen, VETO_PRIORITY, profileServerFleet, VETO_TYPES } = require('./serverVeto')
 // v1.13.0：定时爬取的下次允许时间（配额 → 代理/镜像 → 指数退避，纯函数）
-const { planNextCrawl, describeNextCrawl } = require('./crawlSchedule')
+const { planNextCrawl, describeNextCrawl, nextScheduledAt } = require('./crawlSchedule')
 const { compareVerdict, describeQuality, profile: qualityProfile, compareImportQuality } = require('./quality')
 // R9（v1.13.15）：追更链（updateTip.url）的出站域名校验。
 // 复用 outbound-policy.js 的私网/回环判据（checkOutbound），不自写一套——
@@ -304,11 +304,21 @@ function patrolSchedule(cfg, patrol, now) {
   const retryMs = Math.min(intervalMs, retryMinutes * 60 * 1000)
   const gapMs = failed ? retryMs : intervalMs
   const elapsed = t - last
+  // 1.1.0：设置了「巡检开始时间」（HH:MM，默认 02:00）时，成功节奏改为
+  // 「距上次 ≥ patrolIntervalDays 天后的下一个 HH:MM 时刻」；失败重试节奏不变
+  // （patrolRetryMinutes 优先），时间设定只作用于成功节奏。
+  const timeStr = String((cfg && cfg.patrolScheduleTime) || '').trim()
+  const hasTime = /^\d{1,2}:\d{2}$/.test(timeStr)
+  let dueByInterval = elapsed >= intervalMs
+  if (!failed && hasTime) {
+    dueByInterval = t >= nextScheduledAt(last, cfg && cfg.patrolIntervalDays, timeStr, t)
+  }
+  const dueByRetry = failed && elapsed >= retryMs
   return {
     last, hours, retryMinutes, failed, gapMs,
-    dueByInterval: elapsed >= intervalMs,
-    dueByRetry: failed && elapsed >= retryMs,
-    due: elapsed >= gapMs
+    dueByInterval,
+    dueByRetry,
+    due: dueByInterval || dueByRetry
   }
 }
 
@@ -1806,6 +1816,9 @@ class Hunter {
     const plan = planNextCrawl({
       now: Date.now(),
       intervalHours: cfg.crawlIntervalHours,
+      // 1.1.0：设置里配置了「开始时间」（HH:MM，默认 02:00）时按「相隔 N 天的该时刻」推进
+      scheduleDays: cfg.crawlIntervalDays,
+      scheduleTime: cfg.crawlScheduleTime,
       lastCrawl: db.lastCrawl || 0,
       lastResult: error ? { ok: false, attempts } : { ok: true },
       quota,
@@ -1821,7 +1834,10 @@ class Hunter {
     if (error) {
       this.log(`定时爬取本轮失败（连续第 ${attempts} 次）：${plan.reason}；下次在 ${describeNextCrawl(plan)} 重试`, '爬取', 'warn')
     } else if (attempts === 0 && prev && prev.ok === false) {
-      this.log(`定时爬取已恢复正常，下次按间隔 ${Math.max(1, Number(cfg.crawlIntervalHours) || 24)} 小时执行`, '爬取')
+      const schedText = /^\d{1,2}:\d{2}$/.test(String(cfg.crawlScheduleTime || '').trim())
+        ? `计划时刻（每 ${Math.max(1, Number(cfg.crawlIntervalDays) || 1)} 天 ${String(cfg.crawlScheduleTime).trim()}）`
+        : `间隔 ${Math.max(1, Number(cfg.crawlIntervalHours) || 24)} 小时`
+      this.log(`定时爬取已恢复正常，下次按${schedText}执行`, '爬取')
     }
   }
 

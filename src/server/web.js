@@ -1384,16 +1384,22 @@ server.listen(PORT, process.env.BIND_HOST || '0.0.0.0', () => {
       const sched = patrolSchedule(cfg, store.db.patrol, Date.now())
       const last = sched.last
       const hours = sched.hours
-      // 主判据仍是「距上次执行 ≥ 设定间隔」；上一轮失败时另按 patrolRetryMinutes 退避。
+      // 1.1.0：到期判据统一走 sched.due —— 没设「巡检开始时间」时是「距上次 ≥ 间隔」，
+      // 设了（HH:MM，默认 02:00）时是「距上次 ≥ N 天后的下一个 HH:MM」；失败重试节奏不变。
       // 关键：触发前就写 lastAttempt。旧代码只在 runPatrol 成功收尾写 lastRun，推送服务端一关，
       // 每分钟轮询都会判「到期」并真跑一轮，日志被 fetch failed 刷屏（2026-11-06 实测）。
-      if (Date.now() - last >= hours * 3600 * 1000 || sched.dueByRetry) {
+      if (sched.due) {
+        const patrolTime = String(cfg.patrolScheduleTime || '').trim()
+        const patrolDays = Math.max(1, Number(cfg.patrolIntervalDays) || 1)
+        const span = /^\d{1,2}:\d{2}$/.test(patrolTime)
+          ? `每 ${patrolDays} 天 ${patrolTime}`
+          : formatIntervalHours(hours)
         store.db.patrol = Object.assign({}, store.db.patrol, { lastAttempt: Date.now(), lastError: null })
         store.saveDb()
         pushLog({
           msg: sched.failed
             ? `上次巡检未成功，按失败重试间隔 ${sched.retryMinutes} 分钟后重试…`
-            : `定时巡检到期（间隔 ${formatIntervalHours(hours)}），开始重测已灌入音源…`,
+            : `定时巡检到期（${span}），开始重测已灌入音源…`,
           module: '巡检', level: 'info', at: Date.now()
         })
         hunter.runPatrol()
@@ -1476,12 +1482,18 @@ server.listen(PORT, process.env.BIND_HOST || '0.0.0.0', () => {
           return
         }
       } catch (e) {}
-      const span = formatIntervalHours(hours)
+      const crawlTime = String(cfg.crawlScheduleTime || '').trim()
+      const crawlDays = Math.max(1, Number(cfg.crawlIntervalDays) || 1)
+      // 1.1.0：设了「开始时间」显示为「每 N 天 HH:MM」；crawlNextAt 由 runCrawl 收尾按
+      // 同一规则算好（见 crawlSchedule.nextScheduledAt），这里只做「到没到点」。
+      const span = /^\d{1,2}:\d{2}$/.test(crawlTime)
+        ? `每 ${crawlDays} 天 ${crawlTime}`
+        : formatIntervalHours(hours)
       if (cfg.crawlAutoImport) {
-        pushLog({ msg: `定时爬取到期（间隔 ${span}），开始「增量爬取 → 检测 → 自动灌入」…`, module: '爬取', level: 'info', at: Date.now() })
+        pushLog({ msg: `定时爬取到期（${span}），开始「增量爬取 → 检测 → 自动灌入」…`, module: '爬取', level: 'info', at: Date.now() })
         hunter.runAutoPipeline().catch(e => pushLog({ msg: '定时任务失败：' + String((e && e.message) || e), module: '爬取', level: 'error', at: Date.now() }))
       } else {
-        pushLog({ msg: `定时爬取到期（间隔 ${span}），开始增量爬取（文件树 + Releases 资产）…`, module: '爬取', level: 'info', at: Date.now() })
+        pushLog({ msg: `定时爬取到期（${span}），开始增量爬取（文件树 + Releases 资产）…`, module: '爬取', level: 'info', at: Date.now() })
         hunter.runCrawl({ incremental: true }).catch(e => pushLog({ msg: '定时爬取失败：' + String((e && e.message) || e), module: '爬取', level: 'error', at: Date.now() }))
       }
     } catch (e) {}

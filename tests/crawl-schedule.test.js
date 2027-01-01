@@ -78,13 +78,29 @@ function mkHunter(store) {
 async function main() {
   {
     const s = mkStore()
-    s.saveConfig({ crawlIntervalHours: 24 })
+    // crawlScheduleTime: '' = 走旧的「小时间隔」节奏（1.1.0 起默认 02:00，这里显式关掉以验证回落）
+    s.saveConfig({ crawlIntervalHours: 24, crawlScheduleTime: '' })
     s.db.lastCrawl = Date.now() - 3600 * 1000
     const h = mkHunter(s)
     await h._finishCrawlSchedule(null)
     assert.strictEqual(s.db.crawlLastResult.ok, true)
     assert.strictEqual(s.db.crawlNextAt, s.db.lastCrawl + 24 * 3600 * 1000)
     ok('成功收尾：crawlNextAt = lastCrawl + 间隔，并清掉失败态')
+  }
+
+  {
+    // 1.1.0：设了开始时间（默认 02:00）→ crawlNextAt 按「上次执行日锚点 + 相隔天数的 02:00」推进
+    const s = mkStore()
+    s.saveConfig({ crawlIntervalHours: 24, crawlIntervalDays: 2, crawlScheduleTime: '02:00' })
+    const last = Date.now() - 3600 * 1000   // 上次成功是 1 小时前
+    s.db.lastCrawl = last
+    const h = mkHunter(s)
+    await h._finishCrawlSchedule(null)
+    // 与 crawlSchedule.nextScheduledAt 相同的锚点推算（纯函数语义在 schedule-time.test.js 独立覆盖）
+    const anchor = new Date(last); anchor.setHours(2, 0, 0, 0)
+    while (anchor.getTime() <= last) anchor.setTime(anchor.getTime() + 2 * 86400000)
+    assert.strictEqual(s.db.crawlNextAt, anchor.getTime())
+    ok('成功收尾：设了开始时间 → crawlNextAt = 锚点 + 相隔天数的 02:00')
   }
 
   {

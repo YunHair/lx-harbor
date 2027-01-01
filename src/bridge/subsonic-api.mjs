@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { NotFoundError } from './bridge-service.mjs'
 
 const API_VERSION = '1.16.1'
-const SERVER_VERSION = '1.0.9'
+const SERVER_VERSION = '1.1.0'
 
 const md5 = (s) => createHash('md5').update(s).digest('hex')
 

@@ -128,12 +128,19 @@ const DEFAULT_CONFIG = {
   hashDedupeAfterCrawl: true,
   patrolEnabled: false,
   patrolIntervalHours: 12,
+  // 1.1.0：巡检改为「相隔 N 天 + 指定开始时间（HH:MM）」推进，默认每天 02:00 开始。
+  // patrolIntervalHours 由前端按天数×24 同步维护（兼容桌面版等仍按小时读的旧路径）。
+  patrolIntervalDays: 1,
+  patrolScheduleTime: '02:00',
   // 巡检失败（常见于推送服务端没开 / 网络不通）后的重试间隔，单位分钟。
   // 旧逻辑失败时不推进调度水位，每分钟轮询都会判「到期」并真跑一轮 → 日志刷屏。
   // 默认 15 分钟：不刷屏，服务端恢复后也不用等满整个巡检间隔。上限不超过主间隔。
   patrolRetryMinutes: 15,
   crawlScheduleEnabled: false,
   crawlIntervalHours: 24,
+  // 1.1.0：定时爬取同样支持「相隔 N 天 + 指定开始时间」，默认每天 02:00 开始。
+  crawlIntervalDays: 1,
+  crawlScheduleTime: '02:00',
   crawlSinceDays: 0,
   // v1.10.0「只收最新版」：爬取时按归一化音源名分组，同一音源只收版本号最高的一个
   // 候选（旧版本不下载不入库）。组内无可比较版本号/弱名时全部保留，交给内容去重裁决。

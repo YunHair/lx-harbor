@@ -400,8 +400,8 @@ ck('缓存戳不低于 v54（v1.10.7 基线）', (() => { const m = /app\.js\?v=
   ck('隔离条目不落入「未检测」筛选', appSrc.includes("e.status !== 'quarantined'"))
   ck('设置页文案改为隔离表述', htmlSrc.includes('自动隔离') && htmlSrc.includes('「混淆隔离」页'))
   ck('缓存戳提升到当前版本（app.js v111 / web-bridge v66 / styles v25 / subsonic-debug v1）',
-    htmlSrc.includes('app.js?v=112') && htmlSrc.includes('sorters.js?v=30') &&
-    htmlSrc.includes('web-bridge.js?v=67') && htmlSrc.includes('styles.css?v=26') &&
+    htmlSrc.includes('app.js?v=113') && htmlSrc.includes('sorters.js?v=30') &&
+    htmlSrc.includes('web-bridge.js?v=68') && htmlSrc.includes('styles.css?v=27') &&
     htmlSrc.includes('subsonic-debug.js?v=1'))
 
   // —— v1.10.8 改名检测（prune 301 识别）+ 仓库行快捷拉黑 ——
