@@ -1,6 +1,6 @@
 'use strict'
 /**
- * 1.0.7 回归：深度整合（一体化，而非两个项目拼合）
+ * 1.0.8 回归：深度整合（一体化，而非两个项目拼合）
  *   ① 设置项去重与交叉收敛：
  *      - Subsonic设置 三个保存按钮合并为页头「保存并生效」（btnBridgeSaveAll），前端范围校验与后端一致
  *      - 追更只保留一个总开关 cfgAutoFollowUpdate，追更范围 select 去掉「关闭」选项（旧 off 配置折算为未勾选）
@@ -10,7 +10,7 @@
  *   ③ 跨页联动：data-goto / data-anchor 全局委托，设置页之间互链
  *   ④ 日志一体化：桥接业务日志（非 access）汇入工作台日志页「在线音源」模块
  *   ⑤ 品牌与文案去割裂：无「Subsonic 桥接版」「原 lx-subsonic-bridge」；内置在线音源在账号页只读并标注「内置」
- *   ⑥ 版本 1.0.7 与缓存戳同步
+ *   ⑥ 版本 1.0.8 与缓存戳同步
  */
 const assert = require('assert')
 const fs = require('fs')
@@ -163,17 +163,17 @@ function bodyOf(src, name) {
     ok(html.includes('id="sd-scripts"') && /在线音源脚本/.test(html), '调试页脚本卡片定位为在线音源脚本并可锚点')
     ok(/到「已灌入」页管理/.test(html) && /到「音源库」/.test(html) && /在「日志」页看全部/.test(html), '调试页与已灌入/音源库/日志互链')
     ok(!/合二为一/.test(readme) && /一体化音源服务/.test(readme), 'README 以一体化产品口径描述')
-    ok(/1\.0\.7/.test(readme) && /GHCR 标签：`latest`、`1\.0\.7`/.test(readme), 'README 版本与 GHCR 标签更新到 1.0.7')
+    ok(/1\.0\.8/.test(readme) && /GHCR 标签：`latest`、`1\.0\.8`/.test(readme), 'README 版本与 GHCR 标签更新到 1.0.8')
   }
 
   console.log('\n=== ⑥ 版本与缓存戳 ===')
   {
-    ok(pkg.version === '1.0.7', 'package.json 版本为 1.0.7')
-    ok(html.includes('PC 版 v1.0.7'), '页面品牌版本显示 1.0.7')
-    ok(html.includes('app.js?v=110') && html.includes('web-bridge.js?v=65') && html.includes('styles.css?v=24'), 'app.js / web-bridge.js / styles.css 缓存戳已提升')
-    ok(fs.readFileSync(path.join(ROOT, 'src', 'bridge', 'control-api.mjs'), 'utf8').includes("version: '1.0.7'"), 'control-api 版本为 1.0.7')
-    ok(fs.readFileSync(path.join(ROOT, 'src', 'bridge', 'debug-ui.mjs'), 'utf8').includes("version: '1.0.7'"), 'debug-ui 版本为 1.0.7')
-    ok(fs.readFileSync(path.join(ROOT, 'src', 'bridge', 'subsonic-api.mjs'), 'utf8').includes("SERVER_VERSION = '1.0.7'"), 'subsonic-api 版本为 1.0.7')
+    ok(pkg.version === '1.0.8', 'package.json 版本为 1.0.8')
+    ok(html.includes('PC 版 v1.0.8'), '页面品牌版本显示 1.0.8')
+    ok(html.includes('app.js?v=111') && html.includes('web-bridge.js?v=66') && html.includes('styles.css?v=25'), 'app.js / web-bridge.js / styles.css 缓存戳已提升')
+    ok(fs.readFileSync(path.join(ROOT, 'src', 'bridge', 'control-api.mjs'), 'utf8').includes("version: '1.0.8'"), 'control-api 版本为 1.0.8')
+    ok(fs.readFileSync(path.join(ROOT, 'src', 'bridge', 'debug-ui.mjs'), 'utf8').includes("version: '1.0.8'"), 'debug-ui 版本为 1.0.8')
+    ok(fs.readFileSync(path.join(ROOT, 'src', 'bridge', 'subsonic-api.mjs'), 'utf8').includes("SERVER_VERSION = '1.0.8'"), 'subsonic-api 版本为 1.0.8')
   }
 
   console.log(`\nintegration-107: PASS ${pass} / FAIL 0`)

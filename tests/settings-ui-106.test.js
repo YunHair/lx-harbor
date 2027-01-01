@@ -6,7 +6,7 @@
  *      —— 旧配置里 mirror 直接存 URL 时规范成 custom + mirrorCustom
  *      —— 选自定义但地址为空/非法时阻止保存并提示；新增「当前生效镜像」提示
  *      —— 后端 Store.saveConfig 持久化 mirror / mirrorCustom 正常
- *   ② 左侧栏顺序：Subsonic设置 / Subsonic调试 位于最底部；「音源采集设置」改名「音源猎手设置」
+ *   ② 左侧栏顺序：Subsonic设置 / Subsonic调试 位于最底部；「音源采集设置」改名「音源灌入设置」（1.0.8 起不再出现「猎手」字样）
  *   ③ 设置页美化：分区导航 + 卡片头 + 开关样式
  *   ④ 手机端自适应：移动顶栏、抽屉侧栏、响应式表格/表单
  */
@@ -87,15 +87,15 @@ console.log('\n=== ② 左侧栏顺序与命名 ===')
   const navStart = html.indexOf('<nav class="nav">')
   const navEnd = html.indexOf('</nav>', navStart)
   const nav = html.slice(navStart, navEnd)
-  ok(html.includes('音源猎手设置</button>'), '侧栏按钮已改名「音源猎手设置」')
-  ok(!html.includes('音源采集设置'), '页面不再出现「音源采集设置」旧名')
+  ok(html.includes('音源灌入设置</button>'), '侧栏按钮已改名「音源灌入设置」')
+  ok(!html.includes('音源采集设置') && !html.includes('音源猎手设置'), '页面不再出现「音源采集设置」旧名')
   const iLogs = nav.indexOf('data-view="logs"')
   const iSub = nav.indexOf('data-view="subsonic"')
   const iDbg = nav.indexOf('data-view="subsonic-debug"')
   ok(iLogs > 0 && iSub > iLogs && iDbg > iSub, 'Subsonic设置 / Subsonic调试排在日志之后（最底部）')
   const views = [...nav.matchAll(/class="nav-item[^"]*"[^>]*data-view="([a-z-]+)"/g)].map(m => m[1])
   ok(views[views.length - 2] === 'subsonic' && views[views.length - 1] === 'subsonic-debug', 'Subsonic设置 / Subsonic调试是最后两个导航项')
-  ok(html.includes('<h1>音源猎手设置</h1>'), '设置页标题同步改名')
+  ok(html.includes('<h1>音源灌入设置</h1>'), '设置页标题同步改名')
 }
 
 console.log('\n=== ③ 设置页美化 ===')
@@ -128,9 +128,9 @@ console.log('\n=== ④ 手机端自适应 ===')
 console.log('\n=== ⑤ 版本与缓存戳 ===')
 {
   const pkg = require('../package.json')
-  ok(pkg.version === '1.0.7', 'package.json 版本为 1.0.7')
-  ok(html.includes('app.js?v=110') && html.includes('styles.css?v=24'), 'app.js / styles.css 缓存戳已提升')
-  ok(html.includes('v1.0.7'), '页面品牌版本显示 1.0.7')
+  ok(pkg.version === '1.0.8', 'package.json 版本为 1.0.8')
+  ok(html.includes('app.js?v=111') && html.includes('styles.css?v=25'), 'app.js / styles.css 缓存戳已提升')
+  ok(html.includes('v1.0.8'), '页面品牌版本显示 1.0.8')
 }
 
 console.log(`\nsettings-ui-106: PASS ${pass} / FAIL 0`)

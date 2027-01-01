@@ -1,5 +1,5 @@
 'use strict'
-/* 音源猎手 PC 版 — 渲染进程 */
+/* 音源港湾 PC 版 — 渲染进程 */
 
 const PLAT = [
   { k: 'wy', t: '网易' }, { k: 'tx', t: 'QQ' }, { k: 'kw', t: '酷我' },
@@ -364,12 +364,12 @@ document.addEventListener('click', async ev => {
         // 直接把设置页打开并滚到那块，省得用户找。
         if (d.needSetting === 'allowIrreversible') {
           const go = window.confirm('这条属于高风险操作。记下采纳本身不会改动音源，但要让这类建议可被采纳，需先在设置里打开「允许不可逆操作」。\n\n现在就去打开吗？')
-          if (go) { if (typeof window.__openAiSettings === 'function') window.__openAiSettings(); else toast('请到「音源猎手设置 → AI 复检」打开「允许不可逆操作」', 'warn') }
+          if (go) { if (typeof window.__openAiSettings === 'function') window.__openAiSettings(); else toast('请到「音源灌入设置 → AI 复检」打开「允许不可逆操作」', 'warn') }
           return
         }
         if (d.needSetting === 'enabled') {
           const go = window.confirm('AI 复检总开关是关着的，关着的时候不能执行任何 AI 动作。\n\n现在去设置里打开吗？')
-          if (go) { if (typeof window.__openAiSettings === 'function') window.__openAiSettings(); else toast('请到「音源猎手设置 → AI 复检」打开总开关', 'warn') }
+          if (go) { if (typeof window.__openAiSettings === 'function') window.__openAiSettings(); else toast('请到「音源灌入设置 → AI 复检」打开总开关', 'warn') }
           return
         }
         toast('没处理成：' + (d.reason || '等你自己处理'), 'warn'); return
@@ -654,7 +654,7 @@ document.addEventListener('click', (e) => {
   }
 })
 
-// ---------------- 自动化总览（音源猎手设置顶部，1.0.7） ----------------
+// ---------------- 自动化总览（音源灌入设置顶部，1.0.7） ----------------
 // 只读汇总全产品的三处定时任务（定时爬取 / 健康巡检 / AI 自动复检），开关仍只在各自卡片里保存一份，
 // 这里不重复存状态，只负责「一眼看清哪些开着」+ 一键直达对应设置。
 async function refreshAutomationAi() {
@@ -693,7 +693,7 @@ function renderAutomationOverview() {
       title: '健康巡检',
       on: patrolOn,
       desc: patrolOn
-        ? `每 ${c.patrolIntervalHours || 12} 小时重测已灌入音源${c.patrolAutoDelete ? `，连续失效 ${c.patrolDeleteAfter || 3} 次自动删除` : (c.patrolAutoDisable !== false ? `，连续失效 ${c.patrolDisableAfter || 2} 次自动禁用` : '，失效仅提示不自动处置')} · 失败后退避 ${c.patrolRetryMinutes || 15} 分钟 · 上次巡检：${fmtTs(state.patrol && state.patrol.lastRun)}`
+        ? `每 ${c.patrolIntervalHours || 12} 小时重测已灌入音源${c.patrolAutoDelete ? `，连续失效 ${c.patrolDeleteAfter || 3} 次自动删除${c.patrolRefill ? '（删除后自动补源）' : ''}` : (c.patrolAutoDisable !== false ? `，连续失效 ${c.patrolDisableAfter || 2} 次自动禁用` : '，失效仅提示不自动处置')} · 失败后退避 ${c.patrolRetryMinutes || 15} 分钟 · 上次巡检：${fmtTs(state.patrol && state.patrol.lastRun)}`
         : `未开启 · 上次巡检：${fmtTs(state.patrol && state.patrol.lastRun)}（「已灌入」页可随时手动巡检）`,
       goto: 'settings',
       anchor: 'set-patrol',
@@ -768,6 +768,7 @@ async function loadConfig() {
   $('cfgPatrolRetryMinutes').value = c.patrolRetryMinutes || 15
   $('cfgPatrolDisable').checked = c.patrolAutoDisable !== false
   $('cfgPatrolAutoDelete').checked = !!c.patrolAutoDelete
+  $('cfgPatrolRefill').checked = !!c.patrolRefill
   $('cfgPatrolDeleteAfter').value = c.patrolDeleteAfter || 3
   $('cfgPatrolDisableAfter').value = c.patrolDisableAfter || 2
   $('cfgAutoTrustObf').checked = c.autoTrustCleanObf !== false
@@ -850,6 +851,7 @@ async function saveAllCfg() {
     patrolRetryMinutes: Math.max(1, Math.min(1440, parseInt($('cfgPatrolRetryMinutes').value, 10) || 15)),
     patrolAutoDisable: $('cfgPatrolDisable').checked,
     patrolAutoDelete: $('cfgPatrolAutoDelete').checked,
+    patrolRefill: $('cfgPatrolRefill').checked,
     patrolDeleteAfter: Math.max(1, Math.min(20, parseInt($('cfgPatrolDeleteAfter').value, 10) || 3)),
     patrolDisableAfter: Math.max(1, Math.min(20, parseInt($('cfgPatrolDisableAfter').value, 10) || 2)),
     autoTrustCleanObf: $('cfgAutoTrustObf').checked,
@@ -1058,7 +1060,7 @@ async function loadBridgeCard() {
     return { patch }
   }
   // 统一保存（1.0.7）：本页所有设置——账号（如有改动）、音质 / 启用平台、超时 / 缓存 / 日志 / Cookie——
-  // 一次校验、一次提交、全部立即生效；与「采集源」「音源猎手设置」的右上角保存按钮保持同一交互模型。
+  // 一次校验、一次提交、全部立即生效；与「采集源」「音源灌入设置」的右上角保存按钮保持同一交互模型。
   $('btnBridgeSaveAll').addEventListener('click', async () => {
     if (!api || typeof api.bridgeSetSettings !== 'function') return toast('当前版本不支持在此修改', 'err')
     const form = readBridgeSettingsForm()
@@ -2390,6 +2392,7 @@ function openAccountForm(id) {
   $('accLogin').value = (acc && acc.loginUser) || ''
   $('accPwd').value = (acc && acc.password) || ''
   $('accTmo').value = (acc && acc.timeoutMs) || 25000
+  $('accImportLimit').value = (acc && acc.importLimit) || ''
   for (const fid of ['accUrl', 'accUser', 'accPwd', 'accLogin', 'accTmo']) $(fid).readOnly = builtin
   const note = $('accBuiltinNote')
   if (note) note.hidden = !builtin
@@ -2426,6 +2429,8 @@ function validateAccount() {
     loginUser: $('accLogin').value.trim(),
     password: $('accPwd').value,
     timeoutMs: parseInt($('accTmo').value, 10) || 25000,
+    // 灌入总数上限（0/空 = 不限）：达到后停止向该平台新增灌入（替换/同步不占名额）
+    importLimit: Math.max(0, parseInt($('accImportLimit').value, 10) || 0),
     enabled: true,
     batchImport: !!$('accBatch').checked,
     enableAfterImport: !!$('accEnableAfter').checked,
@@ -2541,8 +2546,8 @@ function renderImportTargets() {
   el.textContent = `灌入目标：${names}（${t.length} 个账号${multi ? '，同时灌入' : ''}）`
   el.className = 'sub'
   el.title = multi
-    ? '这些账号在「音源猎手设置 → 服务平台账号」里勾了「参与批量灌入」。同名音源会按哪边可用平台更多来裁决，留多的那个。'
-    : '只灌这一个账号（没有其它账号勾了「参与批量灌入」）。在「音源猎手设置 → 服务平台账号」里可勾选更多账号。'
+    ? '这些账号在「音源灌入设置 → 服务平台账号」里勾了「参与批量灌入」。同名音源会按哪边可用平台更多来裁决，留多的那个。'
+    : '只灌这一个账号（没有其它账号勾了「参与批量灌入」）。在「音源灌入设置 → 服务平台账号」里可勾选更多账号。'
 }
 
 function renderAccountSelector(sel) {
@@ -4268,7 +4273,7 @@ async function refreshInstalled() {
     const info = $('insInfo')
     if (info) info.textContent = '未配置服务平台账号'
     const empty = $('insEmpty')
-    if (empty) { empty.hidden = false; empty.textContent = '请先在「音源猎手设置 → 服务平台账号」里添加并选中一个账号，再管理其音源' }
+    if (empty) { empty.hidden = false; empty.textContent = '请先在「音源灌入设置 → 服务平台账号」里添加并选中一个账号，再管理其音源' }
     const pubCard = $('pubCard')
     if (pubCard) pubCard.hidden = true
     return
@@ -4391,7 +4396,7 @@ function installedRow(s, st, active) {
   // 用户拿着猎手里的停用状态去网页端对不上，就是因为它（v1.6.7 明确标注）
   const isPrivate = !!(s.owner && s.owner !== 'open' && s.owner !== '_open')
   const privBadge = isPrivate
-    ? `<span class="badge gray" title="私有音源（归属「${esc(s.owner)}」账号）：只对该账号可用，LX 网页端公开列表里看不到、也管不了——这是正常现象，不是状态不同步。\n停用状态按「${esc(s.owner)}」身份存储，猎手显示与服务端一致。">私有·${esc(s.owner)}</span>`
+    ? `<span class="badge gray" title="私有音源（归属「${esc(s.owner)}」账号）：只对该账号可用，LX 网页端公开列表里看不到、也管不了——这是正常现象，不是状态不同步。\n停用状态按「${esc(s.owner)}」身份存储，本工具显示与服务端一致。">私有·${esc(s.owner)}</span>`
     : ''
   const badge = globalOff
     ? '<span class="badge gray" title="服务端全局开关为禁用（与 LX 管理页显示一致）">已禁用</span>'
@@ -4484,7 +4489,7 @@ function renderInstalledRows() {
   if (insUser) {
     insUser.textContent = privN ? `· 含 ${privN} 个私有音源` : ''
     insUser.title = privN
-      ? `有 ${privN} 个音源是私有源（归属某个账号）：只对该账号可用，LX 网页端公开列表里看不到、也管不了——这是正常现象。其停用状态按归属身份存储，猎手显示与服务端一致`
+      ? `有 ${privN} 个音源是私有源（归属某个账号）：只对该账号可用，LX 网页端公开列表里看不到、也管不了——这是正常现象。其停用状态按归属身份存储，本工具显示与服务端一致`
       : ''
   }
   const badN = rows.filter(r => r.st.rank === 0).length

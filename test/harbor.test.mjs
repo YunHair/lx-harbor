@@ -293,14 +293,14 @@ try {
   const html = await root.text()
   assert.match(html, /音源港湾/)
   assert.match(html, /btnAutoPipeline/)
-  // 左侧栏平级三页：音源猎手设置 / Subsonic设置 / Subsonic调试；调试页已原生整合（不再内嵌 /debug iframe）
-  assert.ok(html.includes('音源猎手设置</button>'))
+  // 左侧栏平级三页：音源灌入设置 / Subsonic设置 / Subsonic调试；调试页已原生整合（不再内嵌 /debug iframe）
+  assert.ok(html.includes('音源灌入设置</button>'))
   assert.ok(html.includes('Subsonic设置</button>'))
   assert.ok(html.includes('Subsonic调试</button>'))
   assert.ok(html.includes('id="view-subsonic-debug"'))
   assert.ok(html.includes('subsonic-debug.js?v='))
   assert.ok(!html.includes('bridgeDebugFrame') && !html.includes('harborDebugLink'))
-  console.log('✓ 根路径返回统一版工作台页面（含「一键全流程」入口；左侧栏含音源猎手设置 / Subsonic设置 / Subsonic调试原生页）')
+  console.log('✓ 根路径返回统一版工作台页面（含「一键全流程」入口；左侧栏含音源灌入设置 / Subsonic设置 / Subsonic调试原生页）')
 
   // 设置页修改内置 Subsonic 账号 / 音质 / 调试台开关（工作台管理员接口，即时生效）
   const badAcc = await jsonReq('/api/bridge/account', { method: 'POST', body: { user: 'bad name!', newPassword: '' } })

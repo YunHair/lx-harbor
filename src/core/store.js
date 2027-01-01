@@ -181,6 +181,8 @@ const DEFAULT_CONFIG = {
   aiFollowVeto: 'off',
   trustedObfDomains: [],
   patrolAutoDelete: false,
+  // 1.0.8：巡检自动删除音源后，自动跑一次一键全流程（爬取→检测→灌入）向平台补充音源
+  patrolRefill: false,
   patrolDeleteAfter: 3,
   // v1.13.4：巡检「连续失效自动禁用」的阈值（patrolJudge 的 streak 达到即处置、
   // apiDownVerdict 的域名判死同用此值）。之前无 config 键也无 UI，恒为隐藏默认 2（P-1429 #6）。

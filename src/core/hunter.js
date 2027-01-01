@@ -391,7 +391,7 @@ function identityMismatch(cfg, serverList) {
   const privates = (serverList || []).filter(s => s && s.owner && s.owner !== 'open' && s.owner !== '_open')
   if (!privates.length) return null
   const owners = Array.from(new Set(privates.map(s => s.owner))).join('、')
-  return `服务端有 ${privates.length} 个私有音源（归属 ${owners}）：它们只对同名账号可用，LX 网页端公开列表里看不到（也管不了），属正常现象。其停用状态按 ${owners} 身份存储，猎手显示与服务端一致`
+  return `服务端有 ${privates.length} 个私有音源（归属 ${owners}）：它们只对同名账号可用，LX 网页端公开列表里看不到（也管不了），属正常现象。其停用状态按 ${owners} 身份存储，本工具显示与服务端一致`
 }
 
 /**
@@ -3987,7 +3987,11 @@ class Hunter {
     // P1-1：灌入队列接质量排序键（只改执行先后，不改任何裁决/skip/删旧兜底）。
     // 向后兼容：opts.noQualitySort=true 时保持原勾选顺序（测试/回退用）。
     if (!opts || opts.noQualitySort !== true) {
-      targets = targets.slice().sort((a, b) => compareImportQuality(a, b) ||
+        // 1.0.8：灌入顺序 = 手动导入的音源（private，含导入的私人源/手动添加）优先，其余按
+      // compareImportQuality（评分高在前）。每个平台的灌入总数上限按这个顺序占位（见下方 limit 逻辑）。
+      targets = targets.slice().sort((a, b) =>
+        ((b.private === true ? 1 : 0) - (a.private === true ? 1 : 0)) ||
+        compareImportQuality(a, b) ||
         String(a.id).localeCompare(String(b.id)))
     }
     if (!targets.length) throw new Error('没有选中任何音源')
@@ -4192,6 +4196,30 @@ class Hunter {
       if (frozenHere) {
         frozenTotal += frozenHere
         this.log(`「${p.label}」${frozenHere} 条按服务端处置冻结跳过（禁用/隔离/删除过的音源，内容未变不重灌）`, '灌入', 'warn')
+      }
+      // 1.0.8 灌入总数上限：账号配置 importLimit > 0 时，平台上音源总数达到上限即停止新增。
+      // 计数基线 = 服务端当前音源总数（读不到列表时退回本地账本记录数）；按队列顺序
+      // （手动源优先、评分高在前）依次占位。替换同名旧版 / 同内容同步不增不减，不占名额。
+      const lim = Number(p.svc.acct.importLimit) > 0 ? Number(p.svc.acct.importLimit) : 0
+      if (lim) {
+        let cur = Array.isArray(p.serverList)
+          ? p.serverList.length
+          : (Array.isArray(p.importedRecs) ? p.importedRecs.length : 0)
+        let limitHits = 0
+        p.queue = p.queue.map(item => {
+          if (!item || !item.e) return item
+          if (item.skip) return item
+          if (item.replaceServer || item.sameContentServer) return item   // 不改变平台总数
+          if (cur >= lim) {
+            limitHits++
+            return { e: item.e, skip: `达到该平台灌入总数上限（${lim}），停止灌入；手动导入的音源优先、其余按评分从高到低占位`, limitHit: true }
+          }
+          cur++
+          return item
+        })
+        if (limitHits) {
+          this.log(`「${p.label}」已达灌入总数上限 ${lim}：${limitHits} 条本轮不灌入（当前平台音源 ${cur}/${lim}）`, '灌入', 'warn')
+        }
       }
       total += p.queue.length
     }
@@ -6710,6 +6738,18 @@ class Hunter {
     }
     this.job.running = false
     this.emit('job', { running: false, type: 'patrol', done: true, cancelled: this.cancelRequested, summary: { total: items.length, ok, disabled, unknown, reEnabled, deleted } })
+    // 1.0.8：巡检删除音源后自动补源（可选开关 patrolRefill）。删除让平台音源变少，这里
+    // 自动跑一次一键全流程（增量爬取 → 检测 → 灌入）把库里可用音源补回平台；异步执行，
+    // 不阻塞巡检返回，灌入顺序与上限沿用 runImport 的统一口径（手动源优先、评分高在前、
+    // 受各平台灌入总数上限约束）。
+    if (!this.cancelRequested && deleted > 0 && cfg && cfg.patrolRefill === true) {
+      this.log(`巡检自动删除 ${deleted} 条音源，按「巡检删除后自动补源」配置启动一键全流程补源…`, '巡检')
+      void (async () => {
+        try { await this.runAutoPipeline() } catch (e) {
+          this.log('巡检补源（一键全流程）失败：' + String((e && e.message) || e), '巡检', 'warn')
+        }
+      })()
+    }
     return { ok, disabled, unknown, reEnabled, deleted, total: items.length }
   }
 

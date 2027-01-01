@@ -148,7 +148,7 @@ export function createDebugHandler({ config, service, logger, startedAt, manager
       return sendJson(res, 200, {
         ok: true,
         name: 'lx-harbor',
-        version: '1.0.7',
+        version: '1.0.8',
         uptime_s: Math.round((Date.now() - startedAt) / 1000),
         endpoint: '/rest',
         user: config.user,

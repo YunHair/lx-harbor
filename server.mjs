@@ -145,7 +145,7 @@ async function main() {
   })
   globalThis.__LXHARBOR_BRIDGE_ADMIN__ = bridgeAdmin
 
-  // 4) 启动进程内猎手内核（随机回环端口）
+  // 4) 启动进程内采集内核（随机回环端口）
   const hunterWeb = require('./src/server/web.js')
   await new Promise((resolve, reject) => {
     if (hunterWeb.server.listening) return resolve()
@@ -153,7 +153,7 @@ async function main() {
     hunterWeb.server.once('error', reject)
   })
   const hunterPort = hunterWeb.server.address().port
-  logger.info(`猎手内核已就绪（内部回环端口 ${hunterPort}）`)
+  logger.info(`采集内核已就绪（内部回环端口 ${hunterPort}）`)
 
   // 把内置在线音源服务的业务日志汇入工作台「日志」页：同一个产品、同一个日志入口。
   // 接口逐请求访问日志（entry.access）不转发，避免刷屏；逐请求明细仍在「Subsonic调试」页查看。
@@ -225,7 +225,7 @@ async function main() {
     )
     proxyReq.setNoDelay(true)
     proxyReq.on('error', (err) => {
-      logger.error('代理到猎手内核失败:', err.message)
+      logger.error('代理到采集内核失败:', err.message)
       if (!res.headersSent) sendJson(res, 502, { ok: false, error: 'hunter_unavailable', message: '音源港湾内核尚未就绪' })
       else res.destroy()
     })

@@ -1364,7 +1364,7 @@ server.listen(PORT, process.env.BIND_HOST || '0.0.0.0', () => {
     ? `外部访问端口 ${PUBLIC_PORT}（容器内监听 ${PORT}）`
     : `端口 ${PORT}（容器部署时请按宿主机映射端口访问）`
   pushLog({
-    msg: `音源猎手 Web/Docker 版已启动：${portNote}，数据目录 ${DATA_DIR}（挂载卷迁移数据；界面功能与 PC 桌面版一致）`,
+    msg: `音源港湾 Web/Docker 版已启动：${portNote}，数据目录 ${DATA_DIR}（挂载卷迁移数据；界面功能与 PC 桌面版一致）`,
     module: '系统', level: 'info', at: Date.now()
   })
   if (process.env.LXHARBOR_EMBEDDED === '1') {
