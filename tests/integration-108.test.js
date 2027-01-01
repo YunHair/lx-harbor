@@ -81,13 +81,13 @@ console.log('\n=== ③ 巡检删除后自动补源 ===')
 
 console.log('\n=== ④ 版本与缓存戳 ===')
 {
-  ok(pkg.version === '1.0.8', 'package.json 版本为 1.0.8')
-  ok(html.includes('PC 版 v1.0.8'), '页面品牌版本显示 1.0.8')
-  ok(html.includes('app.js?v=111') && html.includes('web-bridge.js?v=66') && html.includes('styles.css?v=25'), '缓存戳已提升到 v111 / v66 / v25')
-  ok(fs.readFileSync(path.join(ROOT, 'src', 'bridge', 'control-api.mjs'), 'utf8').includes("version: '1.0.8'"), 'control-api 版本为 1.0.8')
-  ok(fs.readFileSync(path.join(ROOT, 'src', 'bridge', 'debug-ui.mjs'), 'utf8').includes("version: '1.0.8'"), 'debug-ui 版本为 1.0.8')
-  ok(fs.readFileSync(path.join(ROOT, 'src', 'bridge', 'subsonic-api.mjs'), 'utf8').includes("SERVER_VERSION = '1.0.8'"), 'subsonic-api 版本为 1.0.8')
-  ok(/1\.0\.8/.test(readme) && /`latest`、`1\.0\.8`/.test(readme), 'README 版本与 GHCR 标签更新到 1.0.8')
+  ok(pkg.version === '1.0.9', 'package.json 版本为 1.0.8')
+  ok(html.includes('PC 版 v1.0.9'), '页面品牌版本显示 1.0.8')
+  ok(html.includes('app.js?v=112') && html.includes('web-bridge.js?v=67') && html.includes('styles.css?v=26'), '缓存戳已提升到 v112 / v67 / v26')
+  ok(fs.readFileSync(path.join(ROOT, 'src', 'bridge', 'control-api.mjs'), 'utf8').includes("version: '1.0.9'"), 'control-api 版本为 1.0.8')
+  ok(fs.readFileSync(path.join(ROOT, 'src', 'bridge', 'debug-ui.mjs'), 'utf8').includes("version: '1.0.9'"), 'debug-ui 版本为 1.0.8')
+  ok(fs.readFileSync(path.join(ROOT, 'src', 'bridge', 'subsonic-api.mjs'), 'utf8').includes("SERVER_VERSION = '1.0.9'"), 'subsonic-api 版本为 1.0.8')
+  ok(/1\.0\.9/.test(readme) && /`latest`、`1\.0\.9`/.test(readme), 'README 版本与 GHCR 标签更新到 1.0.9')
   ok(/音源多了之后内存占用高/.test(readme), 'README 增加内存占用说明')
 }
 

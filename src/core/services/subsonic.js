@@ -13,7 +13,17 @@
 const crypto = require('crypto')
 const net = require('../net')
 
-function baseUrl(acct) { return String((acct && acct.url) || '').replace(/\/+$/, '') }
+function baseUrl(acct) {
+  const raw = String((acct && acct.url) || '').replace(/\/+$/, '')
+  // 内置在线音源强制走本机回环地址：内部令牌只允许回环来源（control-api authorized），
+  // 若账号里存的是对外地址（如 192.168.x.x，1.0.7~1.0.8 表单会写入 location.origin），
+  // 从该地址进来的连接来源不是回环，令牌会被拒（401）。LXHARBOR_BRIDGE_URL 由统一入口
+  // server.mjs 注入，始终是 127.0.0.1:对外端口；不经统一入口启动时退回账号原地址。
+  if (acct && acct.builtin && process.env.LXHARBOR_BRIDGE_URL) {
+    return String(process.env.LXHARBOR_BRIDGE_URL).replace(/\/+$/, '')
+  }
+  return raw
+}
 
 function sha256Str(s) { return crypto.createHash('sha256').update(String(s), 'utf8').digest('hex') }
 
@@ -66,7 +76,12 @@ async function verify(acct) {
       ? `启用平台 ${r.data.enabledSources.join('/')}` : '暂无可用平台'
     return { ok: true, msg: `已连接 Subsonic 桥接（${r.data.scripts || 0} 个脚本，${src}）` }
   }
-  if (r.status === 401) return { ok: false, msg: '认证失败：请填写 Subsonic 用户名与密码' }
+  if (r.status === 401) {
+    if (acct && acct.builtin) {
+      return { ok: false, msg: '认证失败：内置在线音源走内部令牌自动认证，无需用户名密码；请经统一入口重启服务后重试' }
+    }
+    return { ok: false, msg: '认证失败：请填写 Subsonic 用户名与密码' }
+  }
   return { ok: false, msg: errMsg(r, '连接 Subsonic 桥接失败') }
 }
 

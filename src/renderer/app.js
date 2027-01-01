@@ -2418,11 +2418,14 @@ function validateAccount() {
   const name = $('accName').value.trim()
   if (!url) { toast('请填写服务地址', 'err'); return null }
   const editing = state.editingAccountId ? state.platforms.find(p => p.id === state.editingAccountId) : null
+  // 内置在线音源保留原地址：表单里显示的 location.origin 只是给人看的（服务端实际走本机回环），
+  // 1.0.7~1.0.8 曾把对外地址写进账号导致内部令牌（仅回环）认证失败，这里不再覆盖
+  const effectiveUrl = (editing && editing.builtin && type === 'subsonic') ? (editing.url || url) : url
   return {
     id: state.editingAccountId || ('p_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)),
     type,
     name: name || url,
-    url,
+    url: effectiveUrl,
     // 用户名＝灌入落点（留空/default → 公开源；具名 → 该账号私有列表）
     username: $('accUser').value.trim(),
     // 登录账号：仅 Geelonn 需要（fork 必须用真实账号鉴权；留空默认 admin）

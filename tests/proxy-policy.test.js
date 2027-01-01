@@ -171,8 +171,8 @@ function startStub() {
       preload.includes('proxyHealth') && bridge.includes('/api/net/proxy-health'))
     ck('store 默认含 proxyPolicy', storeSrc.includes("proxyPolicy: 'auto'"))
     ck('缓存戳 v100 / v30 / v61 / v21',
-      html.includes('app.js?v=111') && html.includes('sorters.js?v=30') &&
-      html.includes('web-bridge.js?v=66') && html.includes('styles.css?v=25'))
+      html.includes('app.js?v=112') && html.includes('sorters.js?v=30') &&
+      html.includes('web-bridge.js?v=67') && html.includes('styles.css?v=26'))
 
     console.log(`\n${bad ? 'FAIL（失败 ' + bad + ' 项）' : 'ALL PASS'}`)
   } catch (e) {

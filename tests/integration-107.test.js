@@ -163,17 +163,17 @@ function bodyOf(src, name) {
     ok(html.includes('id="sd-scripts"') && /在线音源脚本/.test(html), '调试页脚本卡片定位为在线音源脚本并可锚点')
     ok(/到「已灌入」页管理/.test(html) && /到「音源库」/.test(html) && /在「日志」页看全部/.test(html), '调试页与已灌入/音源库/日志互链')
     ok(!/合二为一/.test(readme) && /一体化音源服务/.test(readme), 'README 以一体化产品口径描述')
-    ok(/1\.0\.8/.test(readme) && /GHCR 标签：`latest`、`1\.0\.8`/.test(readme), 'README 版本与 GHCR 标签更新到 1.0.8')
+    ok(/1\.0\.9/.test(readme) && /GHCR 标签：`latest`、`1\.0\.9`/.test(readme), 'README 版本与 GHCR 标签更新到 1.0.8')
   }
 
   console.log('\n=== ⑥ 版本与缓存戳 ===')
   {
-    ok(pkg.version === '1.0.8', 'package.json 版本为 1.0.8')
-    ok(html.includes('PC 版 v1.0.8'), '页面品牌版本显示 1.0.8')
-    ok(html.includes('app.js?v=111') && html.includes('web-bridge.js?v=66') && html.includes('styles.css?v=25'), 'app.js / web-bridge.js / styles.css 缓存戳已提升')
-    ok(fs.readFileSync(path.join(ROOT, 'src', 'bridge', 'control-api.mjs'), 'utf8').includes("version: '1.0.8'"), 'control-api 版本为 1.0.8')
-    ok(fs.readFileSync(path.join(ROOT, 'src', 'bridge', 'debug-ui.mjs'), 'utf8').includes("version: '1.0.8'"), 'debug-ui 版本为 1.0.8')
-    ok(fs.readFileSync(path.join(ROOT, 'src', 'bridge', 'subsonic-api.mjs'), 'utf8').includes("SERVER_VERSION = '1.0.8'"), 'subsonic-api 版本为 1.0.8')
+    ok(pkg.version === '1.0.9', 'package.json 版本为 1.0.8')
+    ok(html.includes('PC 版 v1.0.9'), '页面品牌版本显示 1.0.8')
+    ok(html.includes('app.js?v=112') && html.includes('web-bridge.js?v=67') && html.includes('styles.css?v=26'), 'app.js / web-bridge.js / styles.css 缓存戳已提升')
+    ok(fs.readFileSync(path.join(ROOT, 'src', 'bridge', 'control-api.mjs'), 'utf8').includes("version: '1.0.9'"), 'control-api 版本为 1.0.8')
+    ok(fs.readFileSync(path.join(ROOT, 'src', 'bridge', 'debug-ui.mjs'), 'utf8').includes("version: '1.0.9'"), 'debug-ui 版本为 1.0.8')
+    ok(fs.readFileSync(path.join(ROOT, 'src', 'bridge', 'subsonic-api.mjs'), 'utf8').includes("SERVER_VERSION = '1.0.9'"), 'subsonic-api 版本为 1.0.8')
   }
 
   console.log(`\nintegration-107: PASS ${pass} / FAIL 0`)
